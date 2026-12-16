@@ -10,7 +10,7 @@
 html{background:var(--c1,#0b1220)}
 body{margin:0;min-height:100vh;font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text,#f8fafc);-webkit-font-smoothing:antialiased}
 #bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(165deg,var(--c1,#0b1220),var(--c2,#1e293b));background-size:cover;background-position:center}
-main{max-width:460px;margin:0 auto;padding:32px 20px 160px;min-height:100vh;display:flex;flex-direction:column}
+main{max-width:460px;margin:0 auto;padding:32px 20px 48px;min-height:100vh;display:flex;flex-direction:column}
 .center{text-align:center}
 .profile{text-align:center;padding:4px 0 8px}
 .avatar{display:inline-grid;place-items:center;width:112px;height:112px;border-radius:50%;object-fit:cover;border:2px solid var(--accent,#d9b26f);padding:3px;font-size:34px;font-weight:600;letter-spacing:.04em}
@@ -43,7 +43,7 @@ input[type=color]{height:46px;padding:4px}
 .bar button{flex:1;max-width:140px}
 .bar .ghost{color:#fff}
 .thumb{max-width:110px;max-height:110px;display:block;margin:8px 0;border-radius:10px}
-#music{position:fixed;left:8px;right:8px;bottom:8px;z-index:3;max-width:460px;margin:auto;padding:8px;background:#111827;color:#fff;border:1px solid #334155;border-radius:14px}
+#music{margin:8px 0;padding:8px;background:#111827;color:#fff;border:1px solid #334155;border-radius:14px}
 #music .ctl{display:flex;gap:8px;align-items:center}#music .ctl span{margin-right:auto;font-weight:600}#music button{padding:8px 12px}#music iframe{margin:8px 0 0;height:80px}#music.big iframe{height:min(var(--h),50vh)}
 details{border-bottom:1px solid rgba(255,255,255,.1)}details:last-child{border:0}summary{display:flex;gap:12px;align-items:center;padding:12px 0;cursor:pointer;font-weight:600;list-style:none}summary::after{content:"+";margin-left:auto;opacity:.6}details[open] summary::after{content:"−"}details>div{padding-bottom:12px}
 .logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:12px;text-align:center}.logos a{color:inherit;text-decoration:none;font-size:13px;display:grid;justify-items:center;align-content:start;gap:6px}
@@ -123,6 +123,7 @@ function fill(x){
     out.pages=[p]; if(x.vis && x.vis.music===false) out.music="";
     delete out.contacts; delete out.socials; delete out.banks; delete out.extras;
   }
+  if(out.music && out.pages[0]){ out.pages=out.pages.map((p,i)=>i||p.music||p.musicOff?p:{...p,music:out.music}); out.music=""; }
   return out;
 }
 
@@ -275,11 +276,11 @@ async function download(ref,name,btn){
 }
 
 /* ---------- music strip ---------- */
-let musicRef="";
+let musicRef="", musicEl=null;
 function setMusic(ref){
-  if(ref===musicRef && (!ref || document.getElementById("music"))) return;
-  musicRef=ref; audio.pause(); audio.removeAttribute("src"); document.getElementById("music")?.remove();
-  if(!ref) return;
+  if(ref===musicRef) return musicEl;
+  musicRef=ref; audio.pause(); audio.removeAttribute("src"); musicEl?.remove(); musicEl=null;
+  if(!ref) return null;
   const e=embed(ref), slot=h("div"), strip=h("div",{id:"music"});
   const stop=()=>{ audio.pause(); audio.currentTime=0; slot.replaceChildren(); };
   const play=async()=>{
@@ -288,7 +289,7 @@ function setMusic(ref){
   };
   strip.append(h("div",{className:"ctl"},h("span",{},"Music"),h("button",{onclick:play},"▶ Play"),h("button",{onclick:stop},"■ Stop"),
     e&&h("button",{onclick:()=>{ if(!slot.firstChild) play(); strip.classList.toggle("big"); }},"⤢")),slot);
-  document.body.append(strip);
+  return musicEl=strip;
 }
 
 /* ---------- card view ---------- */
@@ -309,9 +310,11 @@ function saveContact(d){
 }
 
 const fold=(title,...k)=>h("details",{},h("summary",{},title),h("div",{},...k));
+const emoji=c=>h("span",{className:"mono logo","aria-hidden":"true"},c);
+const row=(icon,title,...k)=>h("details",{},h("summary",{},icon,h("span",{},title)),h("div",{},...k));
 const tile=(group,title,...k)=>h("details",{name:group},h("summary",{},brand(title),title),h("div",{},...k));
 const copyRow=(label,v)=>h("div",{className:"copy"},h("div",{},label&&h("small",{},label),h("p",{},v)),h("button",{className:"ghost",onclick:e=>copy(v,e.target)},"Copy"));
-const BRANDS={gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
+const BRANDS={smart:"smart.com.ph",globe:"globe.com.ph",tnt:"tntph.com",dito:"dito.ph",suncellular:"suncellular.com.ph",touchmobile:"tm.com.ph",gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
   mobilelegends:"mobilelegends.com",mlbb:"mobilelegends.com",valorant:"playvalorant.com",leagueoflegends:"leagueoflegends.com",roblox:"roblox.com",steam:"steampowered.com",codm:"callofduty.com",callofduty:"callofduty.com",pubg:"pubgmobile.com",genshin:"genshin.hoyoverse.com",freefire:"ff.garena.com",dota:"dota2.com",minecraft:"minecraft.net",fortnite:"fortnite.com",discord:"discord.com"};
 function brand(name){
   const n=(name||"").toLowerCase().replace(/[^a-z0-9]/g,""), k=Object.keys(BRANDS).find(k=>n.includes(k));
@@ -327,7 +330,7 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games"};
+const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Details",file:"Files"};
 function arranged(blocks){
   const out=[], made={}; let photos;
   for(const b of blocks){
@@ -348,24 +351,28 @@ function blockView(b){
   if(b.type==="heading") return h("h2",{},b.label);
   if(b.type==="text" && b.value) return box(h("small",{},b.label),copyRow("",b.value));
   if(b.type==="contact" && b.value){
-    const tel=b.value.replace(/\s/g,"");
-    return fold(b.label||b.value, copyRow("",b.value), b.note&&h("p",{},b.note),
-      b.kind==="phone"&&h("div",{className:"tools"},h("a",{className:"btn",href:"tel:"+tel},"Call"),h("a",{className:"btn ghost",href:"sms:"+tel},"Text")),
-      b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"));
+    const tel=b.value.replace(/\s/g,""), mail=b.value.split("@")[1];
+    const net=b.net||(b.label||"").match(/smart|globe|tnt|dito|sun|\btm\b/i)?.[0].toLowerCase();
+    const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":BRANDS[{sun:"suncellular",tm:"touchmobile"}[net]||net];
+    return row(site?logo({label:b.label,url:site}):emoji("📱"), b.value,
+      b.label&&h("small",{},b.label), b.note&&h("p",{},b.note),
+      h("div",{className:"tools"},h("button",{className:"ghost",onclick:e=>copy(b.value,e.target)},"Copy"),
+        b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
+        b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email")));
   }
   if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener",title:b.label,"aria-label":b.label||"Link"}, logo(b));
   if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
     b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
     b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
-  if(b.type==="game" && (b.user||b.number||b.note)) return tile("game",b.label||"Game",
+  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return tile("game",b.label||"Game",
     b.user&&copyRow("Username",b.user), b.number&&copyRow("ID / number",b.number), b.note&&h("p",{},b.note));
-  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return box(h("strong",{},b.label),
+  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return row(emoji("🎓"), b.label||b.role||"Details",
     b.role&&h("p",{},b.role), b.year&&h("p",{className:"hint"},b.year), b.note&&h("p",{},b.note),
     b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
   if(b.type==="gallery" && b.imgs?.length) return h("div",{}, h("h2",{},b.label), h("div",{className:"gallery"},
     b.imgs.map(r=>img(r,{alt:b.label,onclick:e=>zoom(e.target.src)}))));
   if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label,onclick:e=>zoom(e.target.src)}), b.label&&h("p",{},b.label));
-  if(b.type==="file" && (b.file||safeUrl(b.url))) return h("div",{className:"box center"}, h("strong",{},b.label||b.name),
+  if(b.type==="file" && (b.file||safeUrl(b.url))) return row(emoji("📄"), b.label||b.name||"File",
     b.file&&h("p",{},h("button",{onclick:e=>download(b.file,b.name,e.target)},"Download "+(b.name.split(".").pop()||"file").toUpperCase())),
     safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:safeUrl(b.url),target:"_blank",rel:"noopener"},"Open file link")));
   if(b.type==="media"){
@@ -377,11 +384,11 @@ function blockView(b){
 }
 
 function showCard(d){
-  const pages=d.pages.filter(p=>(p.music&&!p.musicOff)||p.blocks.some(x=>blockView(x)));
+  const pages=d.pages.filter(p=>p.music||p.blocks.some(x=>blockView(x)));
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   theme(page?.ownTheme?page.theme:d.theme);
-  const music=page?.musicOff?"":page?.music||d.music;
+  const music=page?.music||"";
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
   app.replaceChildren(...[
     DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
@@ -391,11 +398,11 @@ function showCard(d){
       d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save my contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
+    setMusic(music),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 3"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 4"))
   ].filter(Boolean));
-  setMusic(music);
 }
 
 /* ---------- login ---------- */
@@ -522,7 +529,8 @@ function blockEditor(b,i,arr){
   if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link"),field(b,"note","Short description","area")];
   if(b.type==="contact"){
     const s=h("select",{onchange:e=>b.kind=e.target.value},["phone","email","address"].map(t=>h("option",{value:t},t))); s.value=b.kind;
-    f=[field(b,"label","Label"),h("label",{},"Type",s),field(b,"value","Number / email / address"),field(b,"note","Description (whose number, best time to call…)","area")];
+    const n=h("select",{onchange:e=>b.net=e.target.value},[["","Network logo: choose"],["smart","Smart"],["globe","Globe"],["tnt","TNT"],["tm","TM"],["dito","DITO"],["sun","Sun"]].map(([v,t])=>h("option",{value:v},t))); n.value=b.net||"";
+    f=[field(b,"label","Label"),h("label",{},"Type",s),h("label",{},"Network (for phone numbers)",n),field(b,"value","Number / email / address"),field(b,"note","Description (whose number, best time to call…)","area")];
   }
   if(b.type==="bank") f=[field(b,"bank","Bank or e-wallet"), field(b,"holder","Account name"),
     field(b,"number","Account number (not your ATM / credit card number)","text",{inputMode:"numeric"}), toggle(b,"showNumber","Show number"),
@@ -589,7 +597,7 @@ function renderEditor(){
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
     p&&h("div",{className:"box"}, field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
-      toggle(p,"musicOff","No music on this page",true), ...(p.musicOff?[]:[h("p",{},"Music for this page (empty = main music)"), ...musicFields(p)]),
+      h("p",{},"Music for this page only"), ...musicFields(p),
       h("div",{className:"tools"},
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,-1)){tab--;renderEditor();} }},"← Move"),
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
@@ -597,7 +605,7 @@ function renderEditor(){
     ...(p?[...p.blocks.map(blockEditor),h("label",{},adder)]:[]),
     h("h2",{},"Main background"), h("div",{className:"box"},...themeFields(d.theme),
       h("button",{className:"ghost",onclick:()=>{d.theme=baseTheme();renderEditor();}},"Reset to professional colors")),
-    h("h2",{},"Main music"), h("div",{className:"box"},...musicFields(d)),
+    
     h("div",{className:"bar"},
       h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
       h("button",{onclick:save},"Publish"),
