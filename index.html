@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>My Card</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:16px/1.45 system-ui,sans-serif;color:var(--text,#fff);background:#111}
+#bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(160deg,var(--c1,#1e1b4b),var(--c2,#0f766e));background-size:cover;background-position:center}
+main{max-width:440px;margin:0 auto;padding:24px 16px 96px}
+.center{text-align:center}
+.avatar{width:128px;height:128px;border-radius:50%;object-fit:cover;border:3px solid var(--accent,#fbbf24)}
+h1{margin:12px 0 2px;font-size:28px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;opacity:.8;margin:24px 0 8px}
+p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.box{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.btn,button{display:inline-block;font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--accent,#fbbf24);color:#111;font-weight:600;text-decoration:none;cursor:pointer}
+a.row{display:block;color:inherit;text-decoration:none;text-align:center;font-weight:600}
+.ghost{background:rgba(255,255,255,.15);color:inherit}
+.danger{background:#dc2626;color:#fff}
+.qr{display:block;width:100%;max-width:260px;margin:10px auto 0;background:#fff;padding:8px;border-radius:10px}
+.num{font:600 18px ui-monospace,monospace;margin:6px 0}
+label{display:block;margin:8px 0;font-size:14px}
+input,textarea,select{width:100%;margin-top:4px;padding:10px;font:16px system-ui;border-radius:8px;border:1px solid #999;background:#fff;color:#111}
+input[type=checkbox]{width:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}
+input[type=color]{height:44px;padding:4px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px;background:rgba(0,0,0,.75)}
+.thumb{max-width:110px;max-height:110px;display:block;margin:8px 0;border-radius:8px}
+#music{position:fixed;top:12px;right:12px}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:20px 0 8px;padding-bottom:4px}
+.tabs button{white-space:nowrap}
+iframe{width:100%;border:0;border-radius:12px;display:block}
+.hint{font-size:13px;opacity:.8}
+.banner{background:#b91c1c;color:#fff;border-radius:10px;padding:8px;font-size:14px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<main id="app"><p class="center">Loading…</p></main>
+<audio id="audio" loop></audio>
+
+<script type="module">
+/* ============ PASTE YOUR FIREBASE CONFIG HERE ============ */
+const firebaseConfig = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE.firebaseapp.com",
+  projectId: "PASTE_PROJECT_ID",
+  appId: "PASTE_APP_ID"
+};
+/* ========================================================= */
+
+const DEMO = firebaseConfig.apiKey.startsWith("PASTE");
+const app = document.getElementById("app");
+const audio = document.getElementById("audio");
+const MAX_FILE = 5*1024*1024, CHUNK = 700000;
+const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
+
+/* ---------- data ---------- */
+const baseTheme = () => ({c1:"#1e1b4b",c2:"#0f766e",text:"#ffffff",accent:"#fbbf24",bgImage:""});
+const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
+const newBlock = {
+  link:()=>({type:"link",label:"Facebook",url:"",show:true}),
+  contact:()=>({type:"contact",label:"Mobile",kind:"phone",value:"",show:true}),
+  bank:()=>({type:"bank",bank:"",holder:"",number:"",qr:"",showNumber:true,showQr:true,show:true}),
+  file:()=>({type:"file",label:"My resume",file:"",name:"",url:"",show:true}),
+  media:()=>({type:"media",label:"",url:"",show:true}),
+  photo:()=>({type:"photo",label:"",img:"",show:true}),
+  text:()=>({type:"text",label:"",value:"",show:true}),
+  heading:()=>({type:"heading",label:"New section",show:true})
+};
+const typeNames = {link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
+  file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title"};
+
+const defaults = () => ({
+  name:"Your Name", title:"Your title or school", bio:"A short intro about you.", photo:"",
+  vis:{photo:true,name:true,title:true,bio:true,save:true},
+  theme:baseTheme(), music:"",
+  pages:[{...newPage("Personal"),blocks:[newBlock.contact(),newBlock.link()]},newPage("Business"),newPage("Gaming"),newPage("Work")]
+});
+function fill(x){
+  const d=defaults(); if(!x) return d;
+  const out={...d,...x,vis:{...d.vis,...x.vis},theme:{...d.theme,...x.theme}};
+  if(!x.pages){ /* bring over details saved with the first version */
+    const p=newPage("Personal"), as=(type,a)=>(a||[]).map(i=>({...i,type}));
+    p.blocks=[...(x.contacts||[]).map(c=>({...c,type:"contact",kind:c.kind||c.type})),...as("link",x.socials),...as("bank",x.banks),...as("text",x.extras)];
+    out.pages=[p]; if(x.vis && x.vis.music===false) out.music="";
+    delete out.contacts; delete out.socials; delete out.banks; delete out.extras;
+  }
+  return out;
+}
+
+/* Only what is switched ON goes into the public copy */
+function publicCopy(d){
+  const v=d.vis;
+  return {
+    name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"",
+    vis:{...v}, theme:{...d.theme}, music:d.music,
+    pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
+      blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
+        ?{...b,number:b.showNumber?b.number:"",qr:b.showQr?b.qr:""}:{...b})}))
+  };
+}
+
+/* ---------- storage ---------- */
+let store;
+if (DEMO) {
+  const dbp = new Promise((ok,no)=>{ const r=indexedDB.open("card-demo",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+  const run = async (mode,fn) => { const db=await dbp; return new Promise((ok,no)=>{
+    const t=db.transaction("kv",mode), r=fn(t.objectStore("kv"));
+    t.oncomplete=()=>ok(r.result); t.onerror=()=>no(t.error); }); };
+  const get=k=>run("readonly",s=>s.get(k)), set=(k,v)=>run("readwrite",s=>s.put(v,k));
+  let cb=()=>{}, authCb=()=>{}, user=false;
+  store = {
+    watchPublic(f){ cb=f; get("pub").then(p=>f(p||publicCopy(defaults()))); },
+    onAuth(f){ authCb=f; f(user); },
+    async login(){ user=true; authCb(true); },
+    async logout(){ user=false; authCb(false); },
+    loadPrivate:()=>get("priv"),
+    async save(priv,pubNew){ await set("priv",structuredClone(priv)); await set("pub",pubNew); cb(pubNew); },
+    putAsset:(id,data)=>set(id,data),
+    getAsset:id=>get(id),
+    delAsset:id=>run("readwrite",s=>s.delete(id))
+  };
+} else {
+  const V = "https://www.gstatic.com/firebasejs/13.4.0/firebase-";
+  const [{initializeApp},A,F] = await Promise.all([import(V+"app.js"),import(V+"auth.js"),import(V+"firestore.js")]);
+  const fb = initializeApp(firebaseConfig), auth = A.getAuth(fb), db = F.getFirestore(fb);
+  const pubRef = F.doc(db,"public","card"), privRef = F.doc(db,"private","card");
+  const meta = id => F.doc(db,"files",id), part = (id,i) => F.doc(db,"files",id,"parts",String(i));
+  store = {
+    watchPublic(f){ F.onSnapshot(pubRef, s => f(s.exists()?s.data():publicCopy(defaults())), e => { app.textContent="Could not load the card: "+e.code; }); },
+    onAuth(f){ A.onAuthStateChanged(auth, u => f(!!u)); },
+    login(){ const g=new A.GoogleAuthProvider(); g.setCustomParameters({prompt:"select_account"}); return A.signInWithPopup(auth,g); },
+    logout:() => A.signOut(auth),
+    async loadPrivate(){ const s=await F.getDocFromServer(privRef); return s.exists()?s.data():null; },
+    async save(priv,pubNew){ const b=F.writeBatch(db); b.set(privRef,priv); b.set(pubRef,pubNew); await b.commit(); },
+    async putAsset(id,data){
+      const n=Math.ceil(data.length/CHUNK);
+      for(let i=0;i<n;i++) await F.setDoc(part(id,i),{d:data.slice(i*CHUNK,(i+1)*CHUNK)});
+      await F.setDoc(meta(id),{n});
+    },
+    async getAsset(id){
+      const m=await F.getDoc(meta(id)); if(!m.exists()) throw new Error("File not found");
+      const parts=await Promise.all(Array.from({length:m.data().n},(_,i)=>F.getDoc(part(id,i))));
+      return parts.map(p=>p.data().d).join("");
+    },
+    async delAsset(id){
+      const m=await F.getDoc(meta(id)); if(!m.exists()) return;
+      for(let i=0;i<m.data().n;i++) await F.deleteDoc(part(id,i));
+      await F.deleteDoc(meta(id));
+    }
+  };
+}
+
+/* ---------- uploaded pictures and files ("a:ID") ---------- */
+const cache = new Map();
+function source(ref){
+  if(!ref || !ref.startsWith("a:")) return Promise.resolve(ref||"");
+  if(!cache.has(ref)){
+    const p=store.getAsset(ref.slice(2)).then(d=>{ if(!d) throw new Error("File not found"); return d; });
+    p.catch(()=>cache.delete(ref)); cache.set(ref,p);
+  }
+  return cache.get(ref);
+}
+let fresh=new Set(), savedRefs=new Set(), busy=0;
+const refsIn = d => new Set([...JSON.stringify(d).matchAll(/"a:([0-9a-f]{20})"/g)].map(m=>"a:"+m[1]));
+async function upload(data){
+  const id=uid(), ref="a:"+id; busy++;
+  try { await store.putAsset(id,data); } finally { busy--; }
+  cache.set(ref,Promise.resolve(data)); fresh.add(ref); return ref;
+}
+const remove = refs => refs.forEach(r=>store.delAsset(r.slice(2)).catch(()=>{}));
+function discard(){ remove([...fresh].filter(r=>!savedRefs.has(r))); fresh.clear(); }
+
+/* ---------- helpers ---------- */
+function h(tag,props={},...kids){
+  const e=document.createElement(tag);
+  for (const [k,v] of Object.entries(props)) {
+    if (k.startsWith("on")) e[k]=v; else if (k in e && k!=="list") e[k]=v; else e.setAttribute(k,v);
+  }
+  e.append(...kids.flat().filter(k=>k!==null && k!==undefined && k!==false && k!==""));
+  return e;
+}
+function img(ref,props){ const e=h("img",props); source(ref).then(u=>e.src=u).catch(()=>e.remove()); return e; }
+const safeUrl = u => {
+  u=(u||"").trim(); if(!u) return "";
+  if (/^(https?|mailto|tel|sms|viber|tg):/i.test(u)) return u;
+  return /^[a-z][a-z0-9+.-]*:/i.test(u) ? "" : "https://"+u;
+};
+/* On Android, ask for the app itself; if it is not installed the website opens. iPhones do this from the normal link. */
+const APPS={"facebook.com":"com.facebook.katana","fb.com":"com.facebook.katana","instagram.com":"com.instagram.android",
+  "m.me":"com.facebook.orca","youtube.com":"com.google.android.youtube","youtu.be":"com.google.android.youtube",
+  "x.com":"com.twitter.android","twitter.com":"com.twitter.android","linkedin.com":"com.linkedin.android",
+  "open.spotify.com":"com.spotify.music","t.me":"org.telegram.messenger","wa.me":"com.whatsapp"};
+function appLink(u){
+  const url=safeUrl(u); if(!url.startsWith("http") || !/Android/i.test(navigator.userAgent)) return url;
+  try {
+    const x=new URL(url), pkg=APPS[x.hostname.replace(/^(www|m)\./,"")];
+    return pkg ? `intent://${x.host}${x.pathname}${x.search}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(url)};end` : url;
+  } catch { return url; }
+}
+function embed(u){
+  let x; try { x=new URL(safeUrl(u)); } catch { return null; }
+  const host=x.hostname.replace(/^(www|m|music)\./,""); let m;
+  if(host==="youtu.be" || host==="youtube.com"){
+    const id = host==="youtu.be" ? x.pathname.slice(1) : x.searchParams.get("v") || (x.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/)||[])[1];
+    const list=x.searchParams.get("list");
+    if(/^[\w-]{11}$/.test(id||"")) return {name:"YouTube",src:"https://www.youtube.com/embed/"+id,height:220};
+    if(/^[\w-]+$/.test(list||"")) return {name:"YouTube playlist",src:"https://www.youtube.com/embed/videoseries?list="+list,height:220};
+  }
+  if(host==="open.spotify.com" && (m=x.pathname.match(/\/(track|album|playlist|artist|episode|show)\/(\w+)/)))
+    return {name:"Spotify",src:`https://open.spotify.com/embed/${m[1]}/${m[2]}`,height:m[1]==="track"||m[1]==="episode"?152:352};
+  if(host==="tiktok.com" && (m=x.pathname.match(/\/(?:video|photo)\/(\d+)/)))
+    return {name:"TikTok",src:`https://www.tiktok.com/player/v1/${m[1]}?music_info=1&description=1&rel=0`,height:560};
+  return null;
+}
+const player = e => h("iframe",{src:e.src,height:e.height,title:e.name+" player",allow:"autoplay; encrypted-media; fullscreen; picture-in-picture",loading:"lazy"});
+
+let themeRun=0;
+function theme(t){
+  const r=document.documentElement.style, bg=document.getElementById("bg"), run=++themeRun;
+  for (const k of ["c1","c2","text","accent"]) r.setProperty("--"+k,t[k]);
+  if(!t.bgImage) bg.style.backgroundImage="";
+  else source(t.bgImage).then(u=>{ if(run===themeRun) bg.style.backgroundImage=`linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),url("${u}")`; }).catch(()=>{});
+}
+function copy(text,btn){
+  navigator.clipboard.writeText(text).then(()=>{ btn.textContent="Copied ✓"; setTimeout(()=>btn.textContent="Copy",1500); });
+}
+async function download(ref,name,btn){
+  const label=btn.textContent; btn.textContent="Getting file…"; btn.disabled=true;
+  try {
+    const blob=await (await fetch(await source(ref))).blob();
+    h("a",{href:URL.createObjectURL(blob),download:name||"file"}).click();
+  } catch(e){ alert("Could not get the file: "+(e.code||e.message)); }
+  btn.textContent=label; btn.disabled=false;
+}
+
+/* ---------- MP3 music (phones block autoplay, so start on first tap) ---------- */
+let musicRef="";
+function setMusic(ref){
+  document.getElementById("music")?.remove();
+  if(ref!==musicRef){ musicRef=ref; audio.pause(); audio.removeAttribute("src"); }
+  if(!ref) return;
+  const b=h("button",{id:"music",onclick:e=>{e.stopPropagation(); audio.paused?audio.play():audio.pause();}}, audio.paused?"▶ Music":"⏸ Music");
+  audio.onplay=()=>b.textContent="⏸ Music"; audio.onpause=()=>b.textContent="▶ Music";
+  document.body.append(b);
+  source(ref).then(src=>{
+    if(musicRef!==ref || editing) return;
+    if(audio.getAttribute("src")!==src) audio.src=src;
+    document.addEventListener("click",e=>{ if(e.target!==b && !editing && musicRef===ref) audio.play().catch(()=>{}); },{once:true});
+  }).catch(()=>b.remove());
+}
+
+/* ---------- card view ---------- */
+let pub=null, loggedIn=false, editing=false, draft=null, previewing=false, shown=null, current=0;
+const slug = s => s.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu,"-");
+
+function saveContact(d){
+  const esc=s=>String(s||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/([,;])/g,"\\$1");
+  const lines=["BEGIN:VCARD","VERSION:3.0","FN:"+esc(d.name),"N:"+esc(d.name)+";;;;"];
+  if(d.title) lines.push("TITLE:"+esc(d.title));
+  const found=new Set();
+  for (const p of d.pages) for (const c of p.blocks) if(c.type==="contact" && c.value){
+    const key={phone:"TEL;TYPE=CELL",email:"EMAIL",address:"ADR"}[c.kind];
+    if(key) found.add(key+":"+(c.kind==="address"?";;"+esc(c.value)+";;;;":esc(c.value)));
+  }
+  lines.push(...found,"URL:"+location.href.split(/[?#]/)[0],"END:VCARD");
+  h("a",{href:URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/vcard"})),download:"contact.vcf"}).click();
+}
+
+function blockView(b){
+  const box=(...k)=>h("div",{className:"box"},...k);
+  if(b.type==="heading") return h("h2",{},b.label);
+  if(b.type==="text" && b.value) return box(h("small",{},b.label),h("p",{},b.value));
+  if(b.type==="contact" && b.value){
+    const href=b.kind==="phone"?"tel:"+b.value.replace(/\s/g,""):b.kind==="email"?"mailto:"+b.value:"";
+    return box(h("small",{},b.label), h("p",{}, href?h("a",{href,style:"color:inherit"},b.value):b.value));
+  }
+  if(b.type==="link" && safeUrl(b.url)) return h("a",{className:"box row",href:appLink(b.url),rel:"noopener"},b.label||b.url);
+  if(b.type==="bank") return h("div",{className:"box center"},
+    h("strong",{},b.bank), b.holder&&h("p",{},b.holder),
+    b.number&&h("div",{}, h("div",{className:"num"},b.number), h("button",{className:"ghost",onclick:e=>copy(b.number,e.target)},"Copy")),
+    b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank}));
+  if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label}), b.label&&h("p",{},b.label));
+  if(b.type==="file" && (b.file||safeUrl(b.url))) return h("div",{className:"box center"}, h("strong",{},b.label||b.name),
+    b.file&&h("p",{},h("button",{onclick:e=>download(b.file,b.name,e.target)},"Download "+(b.name.split(".").pop()||"file").toUpperCase())),
+    safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:safeUrl(b.url),target:"_blank",rel:"noopener"},"Open file link")));
+  if(b.type==="media"){
+    const e=embed(b.url);
+    if(e) return h("div",{}, b.label&&h("p",{},b.label), player(e));
+    if(safeUrl(b.url)) return h("a",{className:"box row",href:appLink(b.url)},b.label||"Open link");
+  }
+  return null;
+}
+
+function showCard(d){
+  if(d!==shown){ shown=d; const i=d.pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
+  const page=d.pages[current];
+  theme(page?.ownTheme?page.theme:d.theme);
+  const music=page?.music||d.music, e=embed(music);
+  app.replaceChildren(...[
+    DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
+    h("div",{className:"center"},
+      d.photo&&img(d.photo,{className:"avatar",alt:d.name}),
+      d.name&&h("h1",{},d.name), d.title&&h("p",{},d.title), d.bio&&h("p",{},d.bio),
+      d.vis.save&&h("p",{},h("button",{onclick:()=>saveContact(d)},"Save my contact"))),
+    d.pages.length>1&&h("nav",{className:"tabs"},d.pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
+      onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
+    e&&player(e),
+    ...(page?page.blocks.map(blockView):[]),
+    h("p",{className:"center",style:"margin-top:40px"},
+      h("button",{className:"ghost",onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Owner log in"))
+  ].filter(Boolean));
+  setMusic(e?"":music);
+}
+
+/* ---------- login ---------- */
+const loginHelp = {
+  "auth/popup-blocked":"Your browser blocked the Google window. Allow pop-ups, then try again.",
+  "auth/unauthorized-domain":"Add this website's domain in Firebase: Authentication, Settings, Authorized domains.",
+  "auth/operation-not-allowed":"Turn on Google in Firebase: Authentication, Sign-in method."
+};
+function showLogin(message=""){
+  editing=true;
+  const msg=h("p",{role:"alert"},message);
+  app.replaceChildren(h("div",{className:"box center"},
+    h("h1",{},"Owner log in"), DEMO&&h("p",{},"Demo: no real Google account is used yet."), msg,
+    h("div",{className:"tools",style:"justify-content:center"},
+      h("button",{onclick:async()=>{
+        msg.textContent="Opening Google…";
+        try { await store.login(); loggedIn=true; await openEditor(); }
+        catch(err){ msg.textContent=loginHelp[err.code]||"Log in failed: "+(err.code||err.message); }
+      }},"Sign in with Google"),
+      h("button",{className:"ghost",onclick:()=>{editing=false;showCard(pub)}},"Cancel"))));
+}
+
+/* ---------- editor ---------- */
+let tab=0;
+const themeNow = () => draft.pages[tab]?.ownTheme ? draft.pages[tab].theme : draft.theme;
+function field(obj,key,label,type="text",extra={}){
+  const i=h(type==="area"?"textarea":"input",{...(type==="area"?{rows:3}:{type}),value:obj[key]||"",
+    oninput:e=>{obj[key]=e.target.value; if(type==="color") theme(themeNow());},...extra});
+  return h("label",{},label,i);
+}
+const toggle=(obj,key,label="Show when card is tapped",redraw)=>h("label",{},h("input",{type:"checkbox",checked:!!obj[key],
+  onchange:e=>{obj[key]=e.target.checked; if(redraw) renderEditor();}}),label);
+
+function shrink(file,max,quality){
+  return new Promise((ok,no)=>{
+    const im=new Image(), url=URL.createObjectURL(file);
+    im.onload=()=>{
+      const s=Math.min(1,max/Math.max(im.width,im.height));
+      const c=h("canvas",{width:Math.round(im.width*s),height:Math.round(im.height*s)});
+      const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg",quality));
+    };
+    im.onerror=()=>no(new Error("Not a readable image")); im.src=url;
+  });
+}
+const readFile = f => new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(r.error); r.readAsDataURL(f); });
+
+function chooser(label,accept,handle){
+  const note=h("p",{className:"hint"});
+  return h("div",{}, h("label",{},label,h("input",{type:"file",accept,onchange:async e=>{
+    const f=e.target.files[0]; if(!f) return;
+    note.textContent="Uploading… please wait";
+    try { await handle(f); renderEditor(); } catch(err){ note.textContent="Upload failed: "+(err.code||err.message); }
+  }})), note);
+}
+function picture(obj,key,label,max,q){
+  return h("div",{}, chooser(label,"image/*",async f=>{ obj[key]=await upload(await shrink(f,max,q)); }),
+    obj[key]&&img(obj[key],{className:"thumb",alt:""}),
+    obj[key]&&h("button",{className:"danger",onclick:()=>{obj[key]="";renderEditor();}},"Remove picture"));
+}
+async function sized(f){
+  if(f.size>MAX_FILE) throw new Error("File is over 5 MB. Compress it, or paste a Google Drive link instead.");
+  return upload(await readFile(f));
+}
+
+/* link box for TikTok / YouTube / Spotify, with a live "did it work" note */
+function mediaField(obj,key,label){
+  const note=h("p",{className:"hint"});
+  const check=()=>{ const v=(obj[key]||"").trim(), e=embed(v);
+    note.textContent=!v?"":e?"✓ "+e.name+" player ready":v.startsWith("a:")?"✓ MP3 uploaded":/\.mp3(\?|$)/i.test(v)?"✓ MP3":"No player for this link. Use the full link to a video or song."; };
+  const input=h("input",{type:"url",value:(obj[key]||"").startsWith("a:")?"":obj[key]||"",placeholder:"Paste link here",
+    oninput:e=>{ obj[key]=(e.target.value.match(/https?:\/\/\S+/)||[e.target.value])[0]; check(); },
+    onchange:async e=>{
+      if(!/(vt|vm)\.tiktok\.com|tiktok\.com\/t\//.test(obj[key])) return;
+      note.textContent="Reading TikTok link…";
+      try {
+        const j=await (await fetch("https://www.tiktok.com/oembed?url="+encodeURIComponent(obj[key]))).json();
+        if(!j.embed_product_id) throw 0;
+        obj[key]=e.target.value="https://www.tiktok.com/video/"+j.embed_product_id; check();
+      } catch { note.textContent="Short link not readable. Open it in your browser, then copy the long link that contains /video/."; }
+    }});
+  check();
+  return h("div",{},h("label",{},label,input),note);
+}
+
+const move=(arr,i,n)=>{ const j=i+n; if(j<0||j>=arr.length) return false; [arr[i],arr[j]]=[arr[j],arr[i]]; return true; };
+
+function blockEditor(b,i,arr){
+  let f=[];
+  if(b.type==="heading") f=[field(b,"label","Title")];
+  if(b.type==="text") f=[field(b,"label","Label"),field(b,"value","Text","area")];
+  if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link")];
+  if(b.type==="contact"){
+    const s=h("select",{onchange:e=>b.kind=e.target.value},["phone","email","address"].map(t=>h("option",{value:t},t))); s.value=b.kind;
+    f=[field(b,"label","Label"),h("label",{},"Type",s),field(b,"value","Number / email / address")];
+  }
+  if(b.type==="bank") f=[field(b,"bank","Bank or e-wallet"), field(b,"holder","Account name"),
+    field(b,"number","Account number (not your ATM / credit card number)","text",{inputMode:"numeric"}), toggle(b,"showNumber","Show number"),
+    picture(b,"qr","QR screenshot (crop it first)",900,.92), toggle(b,"showQr","Show QR")];
+  if(b.type==="photo") f=[picture(b,"img","Choose from your photos",1200,.82),field(b,"label","Caption")];
+  if(b.type==="file") f=[field(b,"label","Title"),
+    chooser("Attach file (up to 5 MB)",".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,image/*",async x=>{ b.file=await sized(x); b.name=x.name; }),
+    b.file&&h("p",{},"Attached: "+b.name),
+    b.file&&h("button",{className:"danger",onclick:()=>{b.file="";b.name="";renderEditor();}},"Remove file"),
+    field(b,"url","Or a file link (Google Drive etc.) for big files","url")];
+  if(b.type==="media") f=[field(b,"label","Title (optional)"),mediaField(b,"url","TikTok, YouTube or Spotify link")];
+  return h("div",{className:"box"}, h("small",{},typeNames[b.type]), ...f.filter(Boolean), toggle(b,"show"),
+    h("div",{className:"tools"},
+      h("button",{className:"ghost",onclick:()=>{ if(move(arr,i,-1)) renderEditor(); }},"↑"),
+      h("button",{className:"ghost",onclick:()=>{ if(move(arr,i,1)) renderEditor(); }},"↓"),
+      h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this?")){arr.splice(i,1);renderEditor();} }},"Delete")));
+}
+
+function themeFields(t){
+  return [field(t,"c1","Background color 1","color"), field(t,"c2","Background color 2 (same as 1 = solid)","color"),
+    field(t,"text","Text color","color"), field(t,"accent","Button color","color"),
+    picture(t,"bgImage","Background photo from your albums (replaces the colors)",1400,.75)];
+}
+function musicFields(obj){
+  return [mediaField(obj,"music","TikTok, YouTube, Spotify or MP3 link"),
+    chooser("Or upload an MP3 (up to 5 MB)","audio/*",async f=>{ obj.music=await sized(f); }),
+    obj.music&&h("button",{className:"danger",onclick:()=>{obj.music="";renderEditor();}},"Remove music")].filter(Boolean);
+}
+
+async function openEditor(keepDraft){
+  previewing=false; editing=true; audio.pause(); document.getElementById("music")?.remove();
+  if(!keepDraft){
+    app.textContent="Loading your details…";
+    try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; }
+    catch(e){
+      if(e.code==="permission-denied"){ await store.logout(); loggedIn=false; return showLogin("That Google account is not the owner of this card."); }
+      editing=false; alert("Could not load your details ("+(e.code||e.message)+"). Check your internet."); return showCard(pub); }
+  }
+  renderEditor();
+}
+
+function renderEditor(){
+  if(!draft) return;
+  const y=scrollY, d=draft; tab=Math.max(0,Math.min(tab,d.pages.length-1));
+  const p=d.pages[tab];
+  theme(themeNow());
+  const addPage=()=>{ const n=prompt("Name of the new page (e.g. School, Travel, Shop)"); if(n&&n.trim()){ d.pages.push(newPage(n.trim())); tab=d.pages.length-1; renderEditor(); } };
+  const adder=h("select",{onchange:e=>{ p.blocks.push(newBlock[e.target.value]()); renderEditor(); }},
+    h("option",{value:""},"+ Add something to this page…"), Object.entries(typeNames).map(([v,n])=>h("option",{value:v},n)));
+  app.replaceChildren(...[
+    h("h1",{},"Edit my card"),
+    h("h2",{},"Profile (shown on every page)"),
+    h("div",{className:"box"}, picture(d,"photo","Profile picture",600,.85), toggle(d.vis,"photo","Show picture"),
+      field(d,"name","Name"), toggle(d.vis,"name","Show name"),
+      field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
+      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"),
+      toggle(d.vis,"save",'Show "Save my contact" button')),
+    h("h2",{},"My pages (tap one to edit it)"),
+    h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
+      h("button",{className:"ghost",onclick:addPage},"+ New page")),
+    p&&h("div",{className:"box"}, field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
+      toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
+      h("p",{},"Music for this page (empty = main music)"), ...musicFields(p),
+      h("div",{className:"tools"},
+        h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,-1)){tab--;renderEditor();} }},"← Move"),
+        h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
+        h("button",{className:"danger",onclick:()=>{ if(confirm("Delete the "+p.name+" page and everything on it?")){d.pages.splice(tab,1);renderEditor();} }},"Delete page"))),
+    ...(p?[...p.blocks.map(blockEditor),h("label",{},adder)]:[]),
+    h("h2",{},"Main background"), h("div",{className:"box"},...themeFields(d.theme)),
+    h("h2",{},"Main music"), h("div",{className:"box"},...musicFields(d)),
+    h("p",{},h("button",{className:"ghost",onclick:async()=>{ discard(); await store.logout(); loggedIn=false; editing=false; draft=null; showCard(pub); }},"Log out")),
+    h("div",{className:"bar"},
+      h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
+      h("button",{onclick:save},"Publish"),
+      h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ if(confirm("Close? Unpublished changes are lost.")){discard();editing=false;draft=null;showCard(pub);} }},"Close"))
+  ].filter(Boolean));
+  scrollTo(0,y);
+}
+
+const looksLikeCard = n => {
+  const s=String(n).replace(/[\s-]/g,""); if(!/^\d{15,16}$/.test(s)) return false;
+  return [...s].reverse().reduce((t,c,i)=>{ let v=+c*(i%2?2:1); return t+(v>9?v-9:v); },0)%10===0;
+};
+async function save(e){
+  const btn=e.target;
+  if(busy) return alert("A file is still uploading. Wait a moment, then publish.");
+  if(draft.pages.some(p=>p.show&&p.blocks.some(b=>b.type==="bank"&&b.show&&b.showNumber&&looksLikeCard(b.number))) &&
+     !confirm("One number looks like a debit/credit card number. Anyone with your link could see it. Publish anyway?")) return;
+  if(!navigator.onLine) return alert("You are offline.");
+  btn.textContent="Publishing…";
+  try {
+    const pubNew=publicCopy(draft), now=refsIn(draft);
+    await store.save(draft,pubNew); pub=pubNew;
+    remove([...savedRefs,...fresh].filter(r=>!now.has(r))); savedRefs=now; fresh.clear();
+    btn.textContent="Published ✓";
+  }
+  catch(err){ alert("Publish failed: "+(err.code||err.message)); btn.textContent="Publish"; return; }
+  setTimeout(()=>btn.textContent="Publish",2000);
+}
+
+store.watchPublic(data=>{ pub=fill(data); if(!editing && !previewing) showCard(pub); });
+store.onAuth(u=>{ loggedIn=u; if(!editing && !previewing && pub) showCard(pub); });
+</script>
+</body>
+</html>
