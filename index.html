@@ -71,7 +71,7 @@ summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px
 .add{width:100%;margin:4px 0;background:transparent;border:1px dashed currentColor;color:inherit}
 .sheet{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}.sheet>div{width:100%;max-width:460px;max-height:85vh;overflow:auto;background:#fff;color:#111827;border-radius:20px 20px 0 0;padding:16px}
 .sheet .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sheet .grid button{display:grid;justify-items:center;gap:6px;background:#fff;border-color:#cbd5e1;padding:12px 4px}.sheet .logo{background:#f1f5f9}
-.soc{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.soc details{border:0}.soc details[open]{flex:0 0 100%;order:1}.soc summary{padding:2px;justify-content:center}.soc summary::after{content:none}
+.soc{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.soc details{border:0}.soc details[open]{flex:0 0 100%;order:1}.soc summary{padding:2px;justify-content:center}.soc summary::after{content:none}.soc>a{display:block;padding:2px;text-decoration:none;color:inherit}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;align-items:start}.pair details{border:0;min-width:0}.pair details[open]{grid-column:1/-1}.pair summary{gap:6px;padding:6px 0;font-size:13px;overflow-wrap:anywhere}.pair summary::after{content:none}.pair .logo{width:30px;height:30px;padding:4px;flex:none}
 .gallery{grid-template-columns:repeat(3,1fr)}.gallery.n1{grid-template-columns:1fr}.gallery.n2,.gallery.n4{grid-template-columns:1fr 1fr}.gallery>div{position:relative}.gallery .more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;font-size:22px;font-weight:700;border-radius:12px;pointer-events:none}
 .viewer{position:fixed;inset:0;z-index:9;background:#000;color:#fff;display:flex;flex-direction:column}.viewer .slides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;min-height:0}.viewer .slides>div{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center;min-height:0}.viewer .slides img{max-width:100%;max-height:80vh}.viewer .tools{justify-content:center;padding:12px}
@@ -167,9 +167,14 @@ if (DEMO) {
     const t=db.transaction("kv",mode), r=fn(t.objectStore("kv"));
     t.oncomplete=()=>ok(r.result); t.onerror=()=>no(t.error); }); };
   const get=k=>run("readonly",s=>s.get(k)), set=(k,v)=>run("readwrite",s=>s.put(v,k));
-  let cb=()=>{}, authCb=()=>{}, user=false;
+  let cb=()=>{}, authCb=()=>{}, gateCb=()=>{}, user=false;
   store = {
-    watchPublic(f){ cb=f; get("pub").then(p=>f(p||publicCopy(defaults()))); },
+    watchPublic(f){ cb=f; get("pub").then(p=>f(p||publicCopy(defaults()))); return ()=>{cb=()=>{};}; },
+    watchGate(id,f){ gateCb=async()=>f(!!(await get("locked")), !!((await get("blocked"))||{})[id]); gateCb(); },
+    async setLock(v){ await set("locked",v); gateCb(); },
+    async logVisit(v){ await set("visits",[{...v,at:Date.now()},...((await get("visits"))||[])].slice(0,100)); },
+    async loadGate(){ return {locked:!!(await get("locked")), visits:(await get("visits"))||[], blocked:Object.entries((await get("blocked"))||{}).map(([id,v])=>({id,...v}))}; },
+    async setBlock(id,device,on){ const m=(await get("blocked"))||{}; if(on) m[id]={device,at:Date.now()}; else delete m[id]; await set("blocked",m); gateCb(); },
     onAuth(f){ authCb=f; f(user); },
     async login(){ user=true; authCb(true); },
     async logout(){ user=false; authCb(false); },
@@ -184,10 +189,24 @@ if (DEMO) {
   const [{initializeApp},A,F] = await Promise.all([import(V+"app.js"),import(V+"auth.js"),import(V+"firestore.js")]);
   const fb = initializeApp(firebaseConfig), auth = A.getAuth(fb), db = F.getFirestore(fb);
   await A.setPersistence(auth, A.inMemoryPersistence); /* log in again every time the page is opened */
-  const pubRef = F.doc(db,"public","card"), privRef = F.doc(db,"private","card");
+  const pubRef = F.doc(db,"public","card"), privRef = F.doc(db,"private","card"), statusRef = F.doc(db,"public","status");
   const meta = id => F.doc(db,"files",id), part = (id,i) => F.doc(db,"files",id,"parts",String(i));
   store = {
-    watchPublic(f){ F.onSnapshot(pubRef, s => f(s.exists()?s.data():publicCopy(defaults())), e => { app.textContent="Could not load the card: "+e.code; }); },
+    watchPublic(f,fail){ return F.onSnapshot(pubRef, x => f(x.exists()?x.data():publicCopy(defaults())), fail); },
+    watchGate(id,f){
+      let locked, blocked; const tell=()=>{ if(locked!==undefined && blocked!==undefined) f(locked,blocked); };
+      F.onSnapshot(statusRef, x=>{ locked=x.exists()&&!!x.data().locked; tell(); }, ()=>{ locked=false; tell(); });
+      F.onSnapshot(F.doc(db,"blocked",id), x=>{ blocked=x.exists(); tell(); }, ()=>{ blocked=false; tell(); });
+    },
+    setLock:v=>F.setDoc(statusRef,{locked:v}),
+    logVisit:v=>F.addDoc(F.collection(db,"visits"),{...v,at:F.serverTimestamp()}),
+    async loadGate(){
+      const ms=t=>t&&t.toMillis?t.toMillis():0;
+      const [st,v,bl]=await Promise.all([F.getDocFromServer(statusRef),
+        F.getDocs(F.query(F.collection(db,"visits"),F.orderBy("at","desc"),F.limit(100))), F.getDocs(F.collection(db,"blocked"))]);
+      return {locked:st.exists()&&!!st.data().locked, visits:v.docs.map(x=>({...x.data(),at:ms(x.data().at)})), blocked:bl.docs.map(x=>({id:x.id,...x.data()}))};
+    },
+    setBlock:(id,device,on)=>on?F.setDoc(F.doc(db,"blocked",id),{device,at:Date.now()}):F.deleteDoc(F.doc(db,"blocked",id)),
     onAuth(f){ A.onAuthStateChanged(auth, u => f(!!u)); },
     login(){ const g=new A.GoogleAuthProvider(); g.setCustomParameters({prompt:"select_account"}); return A.signInWithPopup(auth,g); },
     logout:() => A.signOut(auth),
@@ -483,7 +502,7 @@ function showCard(d){
     song(),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 7"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 9"))
   ].filter(Boolean));
 }
 
@@ -504,7 +523,7 @@ function showLogin(message=""){
         try { await store.login(); loggedIn=true; await openEditor(); }
         catch(err){ msg.textContent=loginHelp[err.code]||"Log in failed: "+(err.code||err.message); }
       }},"Sign in with Google"),
-      h("button",{className:"ghost",onclick:()=>{editing=false;showCard(pub)}},"Cancel"))));
+      h("button",{className:"ghost",onclick:()=>{editing=false;show()}},"Cancel"))));
 }
 
 /* ---------- editor ---------- */
@@ -712,6 +731,28 @@ function musicFields(obj){
     obj.music&&h("button",{className:"danger",onclick:()=>{obj.music="";renderEditor();}},"Remove music")].filter(Boolean);
 }
 
+let guard=null; /* lock state, visits and blocked devices */
+async function loadGuard(){
+  try{ guard=await store.loadGate(); }catch(e){ guard={error:e.code||e.message}; }
+  if(editing && draft) renderEditor();
+}
+const when=t=>t?new Date(t).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"just now";
+function guardSection(){
+  const g=guard, act=(fn)=>async e=>{ e.target.disabled=true; try{ await fn(); }catch(err){ alert("That did not work ("+(err.code||err.message)+"). Check that the new Firestore rules are published."); } await loadGuard(); };
+  const head=(badge,...kids)=>sec("guard","🛡️","Lock and visitors","Takes effect right away",badge,...kids);
+  if(!g) return head("…",h("p",{},"Loading…"));
+  if(g.error) return head("!",h("p",{},"Could not load ("+g.error+"). Publish the new Firestore rules, then tap Refresh."),h("button",{onclick:loadGuard},"Refresh"));
+  const isBlocked=id=>g.blocked.some(x=>x.id===id);
+  const rowOf=(id,device,line)=>h("div",{className:"copy"},h("div",{},h("p",{},device+(id===myDevice?" (this phone)":"")),h("small",{},line+" · ID "+id.slice(0,4))),
+    id!==myDevice&&h("button",{className:isBlocked(id)?"ghost":"danger",onclick:act(()=>store.setBlock(id,device,!isBlocked(id)))},isBlocked(id)?"Unblock":"Block"));
+  return head(g.locked?"Locked":"Open",
+    h("p",{},g.locked?"Your card is LOCKED. Nobody can open it.":"Your card is open to anyone with the link."),
+    h("button",{className:"wide",onclick:act(()=>store.setLock(!g.locked))},g.locked?"🔓 Unlock my card":"🔒 Lock my card"),
+    h("h2",{},"Blocked devices ("+g.blocked.length+")"), ...g.blocked.map(x=>rowOf(x.id,x.device,"Blocked "+when(x.at))),
+    h("h2",{},"Recent visits"), ...(g.visits.length?g.visits.map(x=>rowOf(x.id,x.device,when(x.at))):[h("p",{},"No visits yet.")]),
+    h("button",{className:"ghost wide",onclick:loadGuard},"Refresh"));
+}
+
 async function openEditor(keepDraft){
   previewing=false; editing=true; setMusic("");
   if(!keepDraft){
@@ -719,9 +760,10 @@ async function openEditor(keepDraft){
     try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; }
     catch(e){
       if(e.code==="permission-denied"){ await store.logout(); loggedIn=false; return showLogin("Access denied. Only the owner of this card can edit it."); }
-      editing=false; alert("Could not load your details ("+(e.code||e.message)+"). Check your internet."); return showCard(pub); }
+      editing=false; alert("Could not load your details ("+(e.code||e.message)+"). Check your internet."); return show(); }
   }
   renderEditor();
+  if(!keepDraft){ guard=null; loadGuard(); }
 }
 
 function renderEditor(){
@@ -733,6 +775,7 @@ function renderEditor(){
   app.replaceChildren(...[
     h("h1",{},"Creator dashboard"),
     h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
+    guardSection(),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
       field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), toggle(d.vis,"save","Show the Save contact button")),
@@ -752,7 +795,7 @@ function renderEditor(){
     h("div",{className:"bar"},
       h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
       h("button",{onclick:save},"Publish"),
-      h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); editing=false; draft=null; await store.logout(); loggedIn=false; showCard(pub); scrollTo(0,0); } }},"Log out"))
+      h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); editing=false; draft=null; await store.logout(); loggedIn=false; show(); scrollTo(0,0); } }},"Log out"))
   ].filter(Boolean));
   scrollTo(0,y);
 }
@@ -778,8 +821,38 @@ async function save(e){
   setTimeout(()=>btn.textContent="Publish",2000);
 }
 
-store.watchPublic(data=>{ pub=fill(data); if(!editing && !previewing) showCard(pub); });
-store.onAuth(u=>{ loggedIn=u; if(!editing && !previewing && pub) showCard(pub); });
+/* lock, blocked devices and visit log */
+const myDevice=(()=>{ try{ let v=localStorage.getItem("card-device"); if(!v){ v=uid(); localStorage.setItem("card-device",v); } return v; }catch{ return uid(); } })();
+let gate=null, unsub=null, logged=false;
+function deviceName(){
+  const u=navigator.userAgent, pick=list=>(list.find(x=>x[0].test(u))||[,"Other"])[1];
+  return pick([[/iPhone/,"iPhone"],[/iPad/,"iPad"],[/Android/,"Android"],[/Windows/,"Windows PC"],[/Mac/,"Mac"]])+", "+
+    pick([[/FBAN|FB_IAB/,"Facebook or Messenger"],[/SamsungBrowser/,"Samsung Internet"],[/Edg/,"Edge"],[/Firefox|FxiOS/,"Firefox"],[/Chrome|CriOS/,"Chrome"],[/Safari/,"Safari"]]);
+}
+function show(){
+  if(editing||previewing) return;
+  if(!gate) return;
+  if(gate.locked||gate.blocked){
+    setMusic(""); shown=null; theme(baseTheme());
+    app.replaceChildren(h("div",{className:"box center",style:"margin-top:20vh"}, h("h1",{},gate.locked?"🔒 This card is locked":"This card is not available"),
+      h("p",{},gate.locked?"Please check back later.":"The owner has turned off access for this device.")),
+      h("footer",{},h("button",{onclick:()=>loggedIn?openEditor():showLogin()},loggedIn?"Edit my card":"Log in as creator")));
+  } else if(pub) showCard(pub); else app.textContent="Loading…";
+}
+function listen(){
+  unsub=store.watchPublic(data=>{
+    pub=fill(data); show();
+    if(!logged && !loggedIn){ logged=true; store.logVisit({id:myDevice,device:deviceName()}).catch(()=>{}); }
+  }, e=>{ unsub=null; const fail=()=>{ if(gate&&!gate.locked&&!gate.blocked&&!pub&&!editing) app.textContent="Could not load the card: "+e.code; };
+    e.code==="permission-denied"?setTimeout(fail,1500):fail(); });
+}
+store.watchGate(myDevice,(locked,blocked)=>{
+  gate={locked,blocked};
+  if(locked||blocked){ unsub?.(); unsub=null; pub=null; document.querySelectorAll(".viewer,.zoom").forEach(x=>{ if(!editing) x.remove(); }); }
+  else if(!unsub) listen();
+  show();
+});
+store.onAuth(u=>{ loggedIn=u; show(); });
 </script>
 </body>
 </html>
