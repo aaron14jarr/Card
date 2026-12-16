@@ -71,6 +71,14 @@ summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px
 .add{width:100%;margin:4px 0;background:transparent;border:1px dashed currentColor;color:inherit}
 .sheet{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}.sheet>div{width:100%;max-width:460px;max-height:85vh;overflow:auto;background:#fff;color:#111827;border-radius:20px 20px 0 0;padding:16px}
 .sheet .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sheet .grid button{display:grid;justify-items:center;gap:6px;background:#fff;border-color:#cbd5e1;padding:12px 4px}.sheet .logo{background:#f1f5f9}
+.soc{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.soc details{border:0}.soc details[open]{flex:0 0 100%;order:1}.soc summary{padding:2px;justify-content:center}.soc summary::after{content:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;align-items:start}.pair details{border:0;min-width:0}.pair details[open]{grid-column:1/-1}.pair summary{gap:6px;padding:6px 0;font-size:13px;overflow-wrap:anywhere}.pair summary::after{content:none}.pair .logo{width:30px;height:30px;padding:4px;flex:none}
+.gallery{grid-template-columns:repeat(3,1fr)}.gallery.n1{grid-template-columns:1fr}.gallery.n2,.gallery.n4{grid-template-columns:1fr 1fr}.gallery>div{position:relative}.gallery .more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;font-size:22px;font-weight:700;border-radius:12px;pointer-events:none}
+.viewer{position:fixed;inset:0;z-index:9;background:#000;color:#fff;display:flex;flex-direction:column}.viewer .slides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;min-height:0}.viewer .slides>div{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center;min-height:0}.viewer .slides img{max-width:100%;max-height:80vh}.viewer .tools{justify-content:center;padding:12px}
+.viewer.all{overflow:auto;display:block;padding:12px}
+#music img{width:44px;height:44px;border-radius:8px;object-fit:cover}#music .ctl span{min-width:0;flex:1;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#music button{padding:8px 10px}
+.viewer.crop{align-items:center;justify-content:center;gap:12px;padding:16px}.crop canvas{width:min(86vw,360px);aspect-ratio:1;border-radius:50%;touch-action:none;cursor:move;background:#222}.crop input{max-width:360px}
+.soc details[open] summary::after,.pair details[open] summary::after,.tiles details[open] summary::after{content:none}
 </style>
 </head>
 <body>
@@ -100,6 +108,9 @@ const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 const baseTheme = () => ({c1:"#0b1220",c2:"#1e293b",text:"#f8fafc",accent:"#d9b26f",bgImage:""});
 const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
 const newBlock = {
+  emergency:()=>({type:"emergency",name:"",relation:"",phone:"",note:"",show:true}),
+  hobbies:()=>({type:"hobbies",value:"",show:true}),
+  stats:()=>({type:"stats",height:"",weight:"",blood:"",note:"",show:true}),
   link:()=>({type:"link",label:"Facebook",url:"",note:"",show:true}),
   game:()=>({type:"game",label:"",user:"",number:"",note:"",show:true}),
   info:()=>({type:"info",label:"",year:"",role:"",awards:"",note:"",show:true}),
@@ -112,7 +123,7 @@ const newBlock = {
   text:()=>({type:"text",label:"",value:"",show:true}),
   heading:()=>({type:"heading",label:"New section",show:true})
 };
-const typeNames = {info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
+const typeNames = {emergency:"Emergency contact",hobbies:"Hobbies and interests",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
   file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title"};
 
 const defaults = () => ({
@@ -138,7 +149,7 @@ function fill(x){
 function publicCopy(d){
   const v=d.vis;
   return {
-    name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"",
+    name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -283,9 +294,16 @@ async function download(ref,name,btn){
 }
 
 /* ---------- music strip ---------- */
-let musicRef="", musicEl=null;
-function setMusic(ref){
-  if(ref===musicRef) return musicEl;
+let musicRef="", musicEl=null, musicKey="";
+async function songInfo(ref){
+  const e=embed(ref); if(!e) return {};
+  const u=encodeURIComponent(safeUrl(ref));
+  const api={Spotify:"https://open.spotify.com/oembed?url=",TikTok:"https://www.tiktok.com/oembed?url="}[e.name]||"https://noembed.com/embed?url=";
+  try{ const j=await (await fetch(api+u)).json(); return {name:j.title,art:j.thumbnail_url}; }catch{ return {}; }
+}
+function setMusic(ref,name="",art=""){
+  const key=[ref,name,art].join("|"); if(key===musicKey && (musicEl||!ref)) return musicEl;
+  musicKey=key;
   musicRef=ref; audio.pause(); audio.removeAttribute("src"); musicEl?.remove(); musicEl=null;
   if(!ref) return null;
   const e=embed(ref), slot=h("div"), strip=h("div",{id:"music"});
@@ -294,7 +312,10 @@ function setMusic(ref){
     if(e){ const src=e.name==="Spotify"?e.src:e.src+(e.src.includes("?")?"&":"?")+"autoplay=1"; slot.replaceChildren(player({...e,src})); strip.style.setProperty("--h",e.height+"px"); return; }
     try{ if(!audio.src) audio.src=await source(ref); if(musicRef===ref) await audio.play(); }catch{ alert("Could not play this music."); }
   };
-  strip.append(h("div",{className:"ctl"},h("span",{},"Music"),h("button",{onclick:play},"▶ Play"),h("button",{onclick:stop},"■ Stop"),
+  const cover=h("img",{alt:"",hidden:true}), title=h("span",{},name||"Music");
+  const setArt=u=>{ if(!u) return; cover.hidden=false; source(u).then(x=>cover.src=x).catch(()=>cover.hidden=true); };
+  setArt(art); if(!name||!art) songInfo(ref).then(i=>{ if(!name&&i.name) title.textContent=i.name; if(!art) setArt(i.art); });
+  strip.append(h("div",{className:"ctl"},cover,title,h("button",{onclick:play},"▶ Play"),h("button",{onclick:stop},"■ Stop"),
     e&&h("button",{onclick:()=>{ if(!slot.firstChild) play(); strip.classList.toggle("big"); }},"⤢")),slot);
   return musicEl=strip;
 }
@@ -309,7 +330,7 @@ function saveContact(d){
   if(d.title) lines.push("TITLE:"+esc(d.title));
   const found=new Set();
   for (const p of d.pages) for (const c of p.blocks) if(c.type==="contact" && c.value){
-    const key={phone:"TEL;TYPE=CELL",email:"EMAIL",address:"ADR"}[c.kind];
+    const key=c.value.includes("@")?"EMAIL":{phone:"TEL;TYPE=CELL",address:"ADR"}[c.kind];
     if(key) found.add(key+":"+(c.kind==="address"?";;"+esc(c.value)+";;;;":esc(c.value)));
   }
   lines.push(...found,"URL:"+location.href.split(/[?#]/)[0],"END:VCARD");
@@ -341,19 +362,39 @@ function zoom(src){
   document.body.append(z);
 }
 const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files"};
+const BOX={link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles"};
 function arranged(blocks){
-  const out=[], made={}; let photos;
+  const out=[], made={}, pics=[]; let slot;
   for(const b of blocks){
     const v=blockView(b); if(!v) continue;
-    if(b.type==="photo"){
-      if(!photos){ photos=h("div",{className:"gallery"}); out.push(h("section",{},h("h2",{},"Photos"),photos)); }
-      photos.append(img(b.img,{alt:b.label,onclick:e=>zoom(e.target.src)})); continue;
+    if(b.type==="photo"||b.type==="gallery"){
+      pics.push(...(b.type==="photo"?[b.img]:b.imgs));
+      if(!slot){ slot=h("section"); out.push(slot); } continue;
     }
     if(!GROUPS[b.type]){ out.push(v); continue; }
-    if(!made[b.type]){ made[b.type]=h("div",{className:{link:"box socials",bank:"box tiles"}[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
+    if(!made[b.type]){ made[b.type]=h("div",{className:BOX[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
     made[b.type].append(v);
   }
+  if(slot) slot.append(...[h("h2",{},"Gallery"),
+    h("div",{className:"gallery n"+Math.min(pics.length,7)},pics.slice(0,6).map((r,i)=>h("div",{},
+      img(r,{alt:"Photo "+(i+1),onclick:()=>viewer(pics,i)}), i===5&&pics.length>6&&h("span",{className:"more"},"+"+(pics.length-6))))),
+    pics.length>6&&h("button",{className:"ghost wide",onclick:()=>wholeGallery(pics)},"See whole gallery ("+pics.length+")")].filter(Boolean));
   return out;
+}
+/* swipe through photos, save one at a time */
+function viewer(pics,start){
+  let at=start;
+  const count=h("span",{}), slides=h("div",{className:"slides"},pics.map(r=>h("div",{},img(r,{alt:""}))));
+  const show=()=>count.textContent=(at+1)+" / "+pics.length;
+  const z=h("div",{className:"viewer"},slides,h("div",{className:"tools"},count,
+    h("button",{onclick:e=>download(pics[at],"photo-"+(at+1)+".jpg",e.target)},"Download"),h("button",{onclick:()=>z.remove()},"Close")));
+  document.body.append(z); slides.scrollLeft=start*slides.clientWidth; show();
+  slides.onscroll=()=>{ at=Math.round(slides.scrollLeft/slides.clientWidth); show(); };
+}
+function wholeGallery(pics){
+  const z=h("div",{className:"viewer all"},h("button",{className:"wide",onclick:()=>z.remove()},"Close"),
+    h("div",{className:"gallery",style:"margin-top:12px"},pics.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(pics,i)}))));
+  document.body.append(z);
 }
 
 function blockView(b){
@@ -364,23 +405,32 @@ function blockView(b){
     const tel=b.value.replace(/\s/g,""), mail=b.value.split("@")[1];
     const net=b.net||(b.label||"").match(/smart|globe|tnt|dito|sun|\btm\b/i)?.[0].toLowerCase();
     const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":BRANDS[{sun:"suncellular",tm:"touchmobile"}[net]||net];
-    return card(site?logo({label:b.label,url:site}):emoji("📱"), b.value, b.label, b.value, [net&&net.toUpperCase()],
-      b.note&&h("p",{},b.note),
+    return h("details",{name:"contact"},h("summary",{},site?logo({label:b.label,url:site}):emoji("📱"),h("span",{},b.value)),h("div",{},
+      b.label&&h("small",{},b.label), copyRow(net?net.toUpperCase():"",b.value), b.note&&h("p",{},b.note),
       h("div",{className:"tools"},b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
-        b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email")));
+        b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"))));
   }
-  if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener",title:b.label,"aria-label":b.label||"Link"}, logo(b));
+  if(b.type==="link" && (safeUrl(b.url)||b.user||b.qr||b.note)){
+    const name=b.label||"Link", site=b.site||(!b.url&&PLATFORMS.find(x=>x[0].toLowerCase()===name.toLowerCase())?.[1]);
+    return h("details",{name:"social"},h("summary",{title:name,"aria-label":name},logo({...b,site})),h("div",{},h("strong",{},name),
+      b.user&&copyRow("Username or number",b.user), b.note&&h("p",{},b.note),
+      b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+name,onclick:e=>zoom(e.target.src)}),
+      safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:appLink(b.url),rel:"noopener"},"Open "+name))));
+  }
   if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
     b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
     b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
-  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return card(brand(b.label||"Game"), b.label||"Game",
-    [b.user,b.number].filter(Boolean).join(" · "), b.number||b.user, [b.rank,b.role], b.note&&h("p",{},b.note),
-    b.user&&b.number&&h("button",{className:"ghost",onclick:e=>copy(b.user,e.target)},"Copy username"));
+  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return tile("game",b.label||"Game",
+    b.user&&copyRow("IGN",b.user), b.number&&copyRow("Game ID",b.number), b.rank&&copyRow("Rank",b.rank), b.role&&copyRow("Role or main hero",b.role), b.note&&h("p",{},b.note));
+  if(b.type==="emergency" && (b.name||b.phone)) return box(h("small",{},"Emergency contact"), card(emoji("🚨"), b.name||b.phone, b.relation, b.phone, [],
+    b.phone&&h("p",{},b.phone), b.note&&h("p",{},b.note), b.phone&&h("a",{className:"btn",href:"tel:"+b.phone.replace(/\s/g,"")},"Call")));
+  if(b.type==="hobbies" && b.value) return box(h("small",{},"Hobbies and interests"), h("div",{className:"chips"},b.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(x=>h("i",{},x))));
+  if(b.type==="stats" && (b.height||b.weight||b.blood||b.note)) return box(h("small",{},"Physical stats"),
+    h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&h("p",{},b.note));
   if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
     b.note&&h("p",{},b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
-  if(b.type==="gallery" && b.imgs?.length) return h("div",{}, h("h2",{},b.label), h("div",{className:"gallery"},
-    b.imgs.map(r=>img(r,{alt:b.label,onclick:e=>zoom(e.target.src)}))));
-  if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label,onclick:e=>zoom(e.target.src)}), b.label&&h("p",{},b.label));
+  if(b.type==="gallery" && b.imgs?.length) return true;
+  if(b.type==="photo" && b.img) return true;
   if(b.type==="file" && (b.file||safeUrl(b.url))) return row(emoji("📄"), b.label||b.name||"File",
     b.file&&h("p",{},h("button",{onclick:e=>download(b.file,b.name,e.target)},"Download "+(b.name.split(".").pop()||"file").toUpperCase())),
     safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:safeUrl(b.url),target:"_blank",rel:"noopener"},"Open file link")));
@@ -398,19 +448,20 @@ function showCard(d){
   const page=pages[current];
   theme(page?.ownTheme?page.theme:d.theme);
   const music=page?.music||"";
+  const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
   app.replaceChildren(...[
     DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
     h("header",{className:"profile"},
-      d.photo?img(d.photo,{className:"avatar",alt:d.name}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
+      d.photo?img(d.photo,{className:"avatar",alt:d.name,onclick:()=>viewer([d.photoFull||d.photo],0)}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
       d.name&&h("h1",{},d.name), d.title&&h("p",{className:"role"},d.title), d.bio&&h("p",{className:"bio"},d.bio),
-      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save my contact")),
+      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
-    setMusic(music),
+    song(),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 5"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 6"))
   ].filter(Boolean));
 }
 
@@ -520,6 +571,38 @@ async function cleanPhoto(f){
 function original(b){
   return h("div",{},chooser("Choose a photo","image/*",async f=>{ b.img=await cleanPhoto(f); }), b.img&&img(b.img,{className:"thumb",alt:""}));
 }
+/* drag to move, slide to zoom; resolves with a square picture, or "" if cancelled */
+function crop(src){
+  return new Promise((done,fail)=>{
+    const im=new Image();
+    im.onerror=()=>fail(new Error("Not a readable image"));
+    im.onload=()=>{
+      const S=800, c=h("canvas",{width:S,height:S}), x=c.getContext("2d");
+      const base=S/Math.min(im.width,im.height); let zoomBy=1, dx=0, dy=0, last=null;
+      const draw=()=>{ const w=im.width*base*zoomBy, hh=im.height*base*zoomBy;
+        dx=Math.max((S-w)/2,Math.min((w-S)/2,dx)); dy=Math.max((S-hh)/2,Math.min((hh-S)/2,dy));
+        x.fillStyle="#fff"; x.fillRect(0,0,S,S); x.drawImage(im,(S-w)/2+dx,(S-hh)/2+dy,w,hh); };
+      c.onpointerdown=e=>{ last=[e.clientX,e.clientY]; c.setPointerCapture(e.pointerId); };
+      c.onpointermove=e=>{ if(!last) return; const k=S/c.clientWidth; dx+=(e.clientX-last[0])*k; dy+=(e.clientY-last[1])*k; last=[e.clientX,e.clientY]; draw(); };
+      c.onpointerup=c.onpointercancel=()=>last=null;
+      const end=v=>{ z.remove(); done(v); };
+      const z=h("div",{className:"viewer crop"},h("strong",{},"Drag to move, slide to zoom"),c,
+        h("input",{type:"range",min:1,max:4,step:.01,value:1,"aria-label":"Zoom",oninput:e=>{zoomBy=+e.target.value; draw();}}),
+        h("div",{className:"tools"},h("button",{onclick:()=>end(c.toDataURL("image/jpeg",.92))},"Use photo"),h("button",{onclick:()=>end("")},"Cancel")));
+      document.body.append(z); draw();
+    };
+    im.src=src;
+  });
+}
+function profilePhoto(d){
+  return h("div",{}, chooser("Profile picture","image/*",async f=>{
+      const out=await crop(await readFile(f)); if(!out) return;
+      d.photoFull=await cleanPhoto(f); d.photo=await upload(out);
+    }), d.photo&&img(d.photo,{className:"thumb",alt:""}),
+    d.photo&&h("div",{className:"tools"},
+      h("button",{className:"ghost",onclick:async()=>{ try{ const out=await crop(await source(d.photoFull||d.photo)); if(out){ d.photoFull=d.photoFull||d.photo; d.photo=await upload(out); renderEditor(); } }catch(e){ alert("Could not crop: "+(e.code||e.message)); } }},"Crop or resize"),
+      h("button",{className:"danger",onclick:()=>{d.photo=d.photoFull="";renderEditor();}},"Remove picture")));
+}
 function galleryEditor(b){
   const note=h("p",{className:"hint"},"Choose 4 or more photos, up to 10 MB each.");
   return h("div",{},h("label",{},"Add photos",h("input",{type:"file",accept:"image/*",multiple:true,onchange:async e=>{
@@ -535,7 +618,7 @@ function blockEditor(b,i,arr){
   let f=[];
   if(b.type==="heading") f=[field(b,"label","Title")];
   if(b.type==="text") f=[field(b,"label","Label"),field(b,"value","Text","area")];
-  if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link"),field(b,"note","Short description","area")];
+  if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link (optional)"),field(b,"user","Username or number"),picture(b,"qr","QR screenshot (optional)",900,.92),field(b,"note","Short description","area")];
   if(b.type==="contact"){
     const s=h("select",{onchange:e=>b.kind=e.target.value},["phone","email","address"].map(t=>h("option",{value:t},t))); s.value=b.kind;
     const n=h("select",{onchange:e=>b.net=e.target.value},[["","Network logo: choose"],["smart","Smart"],["globe","Globe"],["tnt","TNT"],["tm","TM"],["dito","DITO"],["sun","Sun"]].map(([v,t])=>h("option",{value:v},t))); n.value=b.net||"";
@@ -554,6 +637,9 @@ function blockEditor(b,i,arr){
   if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"rank","Rank"),field(b,"role","Role or main hero"),field(b,"note","Description","area")];
   const lv=h("select",{onchange:e=>b.level=e.target.value},["","High School","College","Master’s","Doctorate","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
   if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area")];
+  if(b.type==="emergency") f=[field(b,"name","Contact person"),field(b,"relation","Relationship"),field(b,"phone","Phone number","tel"),field(b,"note","Medical notes or allergies","area")];
+  if(b.type==="hobbies") f=[field(b,"value","Separate with commas","area")];
+  if(b.type==="stats") f=[field(b,"height","Height"),field(b,"weight","Weight"),field(b,"blood","Blood type"),field(b,"note","Other notes","area")];
   if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
   const group=SECTIONS.find(x=>x[3].includes(b.type))[3];
   const shift=n=>{ let j=i+n; while(arr[j] && !group.includes(arr[j].type)) j+=n; if(arr[j]){ [arr[i],arr[j]]=[arr[j],arr[i]]; renderEditor(); } };
@@ -569,6 +655,7 @@ function sec(key,icon,title,desc,badge,...kids){
 }
 const SECTIONS=[["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
   ["Games","🎮","Game names and IDs",["game"]],["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
+  ["Emergency contact","🚨","Who to call",["emergency"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
   ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
 const PLATFORMS=[["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
 function add(page,type,extra={}){
@@ -588,7 +675,7 @@ function pageSections(p){
     const button=(text,fn)=>h("button",{className:"add",onclick:fn},"+ Add "+text);
     return sec(title,icon,title,desc,items.length||"None", ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
-        :types.filter(t=>t!=="photo").map(t=>button({contact:"a number or email",bank:"a bank or e-wallet",game:"a game",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+        :types.filter(t=>t!=="photo").map(t=>button({emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
   });
 }
 
@@ -624,14 +711,14 @@ function renderEditor(){
   app.replaceChildren(...[
     h("h1",{},"Creator dashboard"),
     h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
-    sec("profile","👤","Profile","Picture, name, about me","All pages", picture(d,"photo","Profile picture",600,.85), toggle(d.vis,"photo","Show picture"),
+    sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
       field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), toggle(d.vis,"save",'Show "Save my contact" button')),
     h("h2",{},"Page you are editing"),
     h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
     ...(p?pageSections(p):[]),
-    p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p)),
+    p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85)),
     p&&sec("page","⚙️","Page settings","Name, background, order, delete","", field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
       h("div",{className:"tools"},
