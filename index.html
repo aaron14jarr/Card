@@ -64,6 +64,13 @@ iframe{width:100%;border:0;border-radius:14px;display:block;margin:8px 0}
 .tiles details{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:0 8px;min-width:0}.tiles details[open]{grid-column:1/-1;order:1;padding:0 12px}
 .tiles summary{flex-direction:column;gap:6px;text-align:center;font-size:13px}.tiles summary::after{content:none}
 .gallery{grid-template-columns:repeat(3,1fr)}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}.info>span{display:block;font-weight:400;font-size:13px;opacity:.8}
+summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips i{font-style:normal;font-weight:500;font-size:12px;padding:2px 10px;border-radius:99px;background:rgba(255,255,255,.14)}
+.sec{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:0 14px;margin:8px 0}.sec .sec{background:rgba(0,0,0,.18)}
+.badge{margin-left:auto;font-size:12px;opacity:.7}.sec>summary::after{margin-left:0}
+.add{width:100%;margin:4px 0;background:transparent;border:1px dashed currentColor;color:inherit}
+.sheet{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}.sheet>div{width:100%;max-width:460px;max-height:85vh;overflow:auto;background:#fff;color:#111827;border-radius:20px 20px 0 0;padding:16px}
+.sheet .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sheet .grid button{display:grid;justify-items:center;gap:6px;background:#fff;border-color:#cbd5e1;padding:12px 4px}.sheet .logo{background:#f1f5f9}
 </style>
 </head>
 <body>
@@ -310,6 +317,9 @@ function saveContact(d){
 }
 
 const fold=(title,...k)=>h("details",{},h("summary",{},title),h("div",{},...k));
+const card=(icon,title,sub,value,chips,...more)=>h("details",{},h("summary",{},icon,
+  h("div",{className:"info"},title,sub&&h("span",{},sub),h("div",{className:"chips"},chips.filter(Boolean).map(c=>h("i",{},c)))),
+  value&&h("button",{className:"ghost",onclick:e=>{e.preventDefault();copy(value,e.target);}},"Copy")),h("div",{},...more));
 const emoji=c=>h("span",{className:"mono logo","aria-hidden":"true"},c);
 const row=(icon,title,...k)=>h("details",{},h("summary",{},icon,h("span",{},title)),h("div",{},...k));
 const tile=(group,title,...k)=>h("details",{name:group},h("summary",{},brand(title),title),h("div",{},...k));
@@ -322,7 +332,7 @@ function brand(name){
 }
 function logo(b){ /* each site's own icon, with a letter if it can't load */
   const letter=()=>h("span",{className:"mono logo"},(b.label||"↗").charAt(0).toUpperCase());
-  let host; try{host=new URL(safeUrl(b.url)).hostname}catch{return letter()}
+  let host; try{host=b.site||new URL(safeUrl(b.url)).hostname}catch{return letter()}
   const i=h("img",{className:"logo",alt:"",src:"https://www.google.com/s2/favicons?sz=64&domain="+encodeURIComponent(host)});
   i.onerror=()=>i.replaceWith(letter()); return i;
 }
@@ -330,7 +340,7 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Details",file:"Files"};
+const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files"};
 function arranged(blocks){
   const out=[], made={}; let photos;
   for(const b of blocks){
@@ -340,7 +350,7 @@ function arranged(blocks){
       photos.append(img(b.img,{alt:b.label,onclick:e=>zoom(e.target.src)})); continue;
     }
     if(!GROUPS[b.type]){ out.push(v); continue; }
-    if(!made[b.type]){ made[b.type]=h("div",{className:{link:"box socials",bank:"box tiles",game:"box tiles"}[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
+    if(!made[b.type]){ made[b.type]=h("div",{className:{link:"box socials",bank:"box tiles"}[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
     made[b.type].append(v);
   }
   return out;
@@ -354,21 +364,20 @@ function blockView(b){
     const tel=b.value.replace(/\s/g,""), mail=b.value.split("@")[1];
     const net=b.net||(b.label||"").match(/smart|globe|tnt|dito|sun|\btm\b/i)?.[0].toLowerCase();
     const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":BRANDS[{sun:"suncellular",tm:"touchmobile"}[net]||net];
-    return row(site?logo({label:b.label,url:site}):emoji("📱"), b.value,
-      b.label&&h("small",{},b.label), b.note&&h("p",{},b.note),
-      h("div",{className:"tools"},h("button",{className:"ghost",onclick:e=>copy(b.value,e.target)},"Copy"),
-        b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
+    return card(site?logo({label:b.label,url:site}):emoji("📱"), b.value, b.label, b.value, [net&&net.toUpperCase()],
+      b.note&&h("p",{},b.note),
+      h("div",{className:"tools"},b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
         b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email")));
   }
   if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener",title:b.label,"aria-label":b.label||"Link"}, logo(b));
   if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
     b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
     b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
-  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return tile("game",b.label||"Game",
-    b.user&&copyRow("Username",b.user), b.number&&copyRow("ID / number",b.number), b.note&&h("p",{},b.note));
-  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return row(emoji("🎓"), b.label||b.role||"Details",
-    b.role&&h("p",{},b.role), b.year&&h("p",{className:"hint"},b.year), b.note&&h("p",{},b.note),
-    b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
+  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return card(brand(b.label||"Game"), b.label||"Game",
+    [b.user,b.number].filter(Boolean).join(" · "), b.number||b.user, [b.rank,b.role], b.note&&h("p",{},b.note),
+    b.user&&b.number&&h("button",{className:"ghost",onclick:e=>copy(b.user,e.target)},"Copy username"));
+  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
+    b.note&&h("p",{},b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
   if(b.type==="gallery" && b.imgs?.length) return h("div",{}, h("h2",{},b.label), h("div",{className:"gallery"},
     b.imgs.map(r=>img(r,{alt:b.label,onclick:e=>zoom(e.target.src)}))));
   if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label,onclick:e=>zoom(e.target.src)}), b.label&&h("p",{},b.label));
@@ -401,7 +410,7 @@ function showCard(d){
     setMusic(music),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 4"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 5"))
   ].filter(Boolean));
 }
 
@@ -542,14 +551,45 @@ function blockEditor(b,i,arr){
     b.file&&h("button",{className:"danger",onclick:()=>{b.file="";b.name="";renderEditor();}},"Remove file"),
     field(b,"url","Or a file link (Google Drive etc.) for big files","url")];
   if(b.type==="media") f=[field(b,"label","Title (optional)"),mediaField(b,"url","TikTok, YouTube or Spotify link")];
-  if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"note","Description (server, rank…)","area")];
-  if(b.type==="info") f=[field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area")];
+  if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"rank","Rank"),field(b,"role","Role or main hero"),field(b,"note","Description","area")];
+  const lv=h("select",{onchange:e=>b.level=e.target.value},["","High School","College","Master’s","Doctorate","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
+  if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area")];
   if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
-  return h("div",{className:"box"}, h("small",{},typeNames[b.type]), ...f.filter(Boolean), toggle(b,"show"),
+  const group=SECTIONS.find(x=>x[3].includes(b.type))[3];
+  const shift=n=>{ let j=i+n; while(arr[j] && !group.includes(arr[j].type)) j+=n; if(arr[j]){ [arr[i],arr[j]]=[arr[j],arr[i]]; renderEditor(); } };
+  return sec(b,"",b.label||b.bank||b.value||typeNames[b.type],"",b.show?"Shown":"Hidden", ...f.filter(Boolean), toggle(b,"show"),
     h("div",{className:"tools"},
-      h("button",{className:"ghost",onclick:()=>{ if(move(arr,i,-1)) renderEditor(); }},"↑"),
-      h("button",{className:"ghost",onclick:()=>{ if(move(arr,i,1)) renderEditor(); }},"↓"),
+      h("button",{className:"ghost",onclick:()=>shift(-1)},"↑"), h("button",{className:"ghost",onclick:()=>shift(1)},"↓"),
       h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this?")){arr.splice(i,1);renderEditor();} }},"Delete")));
+}
+const opened=new Set();
+function sec(key,icon,title,desc,badge,...kids){
+  return h("details",{className:"sec",open:opened.has(key),ontoggle:e=>e.target.open?opened.add(key):opened.delete(key)},
+    h("summary",{},icon&&h("span",{},icon),h("div",{className:"info"},title,desc&&h("span",{},desc)),h("span",{className:"badge"},badge)),h("div",{},...kids));
+}
+const SECTIONS=[["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
+  ["Games","🎮","Game names and IDs",["game"]],["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
+  ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
+const PLATFORMS=[["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
+function add(page,type,extra={}){
+  const b={...newBlock[type](),...extra}; page.blocks.push(b); opened.add(b); renderEditor();
+}
+function pickPlatform(page){
+  const close=()=>z.remove();
+  const z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) close(); }},h("div",{},h("strong",{},"Choose a platform"),
+    h("div",{className:"grid"},PLATFORMS.map(([name,site])=>h("button",{onclick:()=>{ close(); add(page,"link",{label:name==="Custom"||name==="Website"?"":name,site}); }},
+      site?logo({label:name,site}):emoji(name==="Website"?"🌐":"✏️"), name))),
+    h("button",{className:"wide",onclick:close},"Cancel")));
+  document.body.append(z);
+}
+function pageSections(p){
+  return SECTIONS.map(([title,icon,desc,types])=>{
+    const items=p.blocks.map((b,i)=>types.includes(b.type)?blockEditor(b,i,p.blocks):null).filter(Boolean);
+    const button=(text,fn)=>h("button",{className:"add",onclick:fn},"+ Add "+text);
+    return sec(title,icon,title,desc,items.length||"None", ...items,
+      ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
+        :types.filter(t=>t!=="photo").map(t=>button({contact:"a number or email",bank:"a bank or e-wallet",game:"a game",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+  });
 }
 
 function themeFields(t){
@@ -581,31 +621,25 @@ function renderEditor(){
   const p=d.pages[tab];
   theme(themeNow());
   const addPage=()=>{ const n=prompt("Name of the new page (e.g. School, Travel, Shop)"); if(n&&n.trim()){ d.pages.push(newPage(n.trim())); tab=d.pages.length-1; renderEditor(); } };
-  const adder=h("select",{onchange:e=>{ p.blocks.push(newBlock[e.target.value]()); renderEditor(); }},
-    h("option",{value:""},"+ Add something to this page…"), Object.entries(typeNames).map(([v,n])=>h("option",{value:v},n)));
   app.replaceChildren(...[
     h("h1",{},"Creator dashboard"),
-    h("p",{className:"hint"},"Green switch = visible to people who tap your card. Tap Publish to apply your changes."),
-    h("h2",{},"Profile (shown on every page)"),
-    h("div",{className:"box"}, picture(d,"photo","Profile picture",600,.85), toggle(d.vis,"photo","Show picture"),
-      field(d,"name","Name"), toggle(d.vis,"name","Show name"),
-      field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
-      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"),
-      toggle(d.vis,"save",'Show "Save my contact" button')),
-    h("h2",{},"My pages (tap one to edit it)"),
+    h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
+    sec("profile","👤","Profile","Picture, name, about me","All pages", picture(d,"photo","Profile picture",600,.85), toggle(d.vis,"photo","Show picture"),
+      field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
+      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), toggle(d.vis,"save",'Show "Save my contact" button')),
+    h("h2",{},"Page you are editing"),
     h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
-    p&&h("div",{className:"box"}, field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
+    ...(p?pageSections(p):[]),
+    p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p)),
+    p&&sec("page","⚙️","Page settings","Name, background, order, delete","", field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
-      h("p",{},"Music for this page only"), ...musicFields(p),
       h("div",{className:"tools"},
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,-1)){tab--;renderEditor();} }},"← Move"),
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
         h("button",{className:"danger",onclick:()=>{ if(confirm("Delete the "+p.name+" page and everything on it?")){d.pages.splice(tab,1);renderEditor();} }},"Delete page"))),
-    ...(p?[...p.blocks.map(blockEditor),h("label",{},adder)]:[]),
-    h("h2",{},"Main background"), h("div",{className:"box"},...themeFields(d.theme),
+    sec("look","🎨","Look","Colors and background","All pages", ...themeFields(d.theme),
       h("button",{className:"ghost",onclick:()=>{d.theme=baseTheme();renderEditor();}},"Reset to professional colors")),
-    
     h("div",{className:"bar"},
       h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
       h("button",{onclick:save},"Publish"),
