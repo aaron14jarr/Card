@@ -127,7 +127,7 @@ const typeNames = {emergency:"Emergency contact",hobbies:"Hobbies and interests"
   file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title"};
 
 const defaults = () => ({
-  name:"Your Name", title:"Your title or school", bio:"A short intro about you.", photo:"",
+  name:"Your Name", phone:"", email:"", title:"Your title or school", bio:"A short intro about you.", photo:"",
   vis:{photo:true,name:true,title:true,bio:true,save:true},
   theme:baseTheme(), music:"",
   pages:[{...newPage("Personal"),blocks:[newBlock.contact(),newBlock.link()]},newPage("Business"),newPage("Gaming"),newPage("Work")]
@@ -150,6 +150,7 @@ function publicCopy(d){
   const v=d.vis;
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
+    phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -329,6 +330,8 @@ function saveContact(d){
   const lines=["BEGIN:VCARD","VERSION:3.0","FN:"+esc(d.name),"N:"+esc(d.name)+";;;;"];
   if(d.title) lines.push("TITLE:"+esc(d.title));
   const found=new Set();
+  if(d.phone) found.add("TEL;TYPE=CELL:"+esc(d.phone.replace(/\s/g,"")));
+  if(d.email) found.add("EMAIL:"+esc(d.email.trim()));
   for (const p of d.pages) for (const c of p.blocks) if(c.type==="contact" && c.value){
     const key=c.value.includes("@")?"EMAIL":{phone:"TEL;TYPE=CELL",address:"ADR"}[c.kind];
     if(key) found.add(key+":"+(c.kind==="address"?";;"+esc(c.value)+";;;;":esc(c.value)));
@@ -337,6 +340,23 @@ function saveContact(d){
   h("a",{href:URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/vcard"})),download:"contact.vcf"}).click();
 }
 
+/* open a chat from just a number or username */
+function chatLink(name,user){
+  const u=(user||"").trim(), digits=u.replace(/\D/g,"").replace(/^0(?=9\d{9}$)/,"63"), n=name.toLowerCase();
+  if(n==="viber" && digits) return "viber://chat?number=%2B"+digits;
+  if(n==="whatsapp" && digits) return "https://wa.me/"+digits;
+  if(n==="telegram" && /^@?\w{5,}$/.test(u)) return "https://t.me/"+u.replace("@","");
+  return "";
+}
+async function copyImage(ref,btn){
+  try{
+    const png=source(ref).then(u=>new Promise((ok,no)=>{ const im=new Image(); im.onerror=no;
+      im.onload=()=>{ const c=h("canvas",{width:im.width,height:im.height}); c.getContext("2d").drawImage(im,0,0); c.toBlob(ok,"image/png"); }; im.src=u; }));
+    await navigator.clipboard.write([new ClipboardItem({"image/png":png})]); btn.textContent="Copied ✓";
+  }catch{ btn.textContent="Use Save QR instead"; }
+}
+const qrBlock=(ref,name)=>h("div",{className:"center"},img(ref,{className:"qr",alt:"QR code for "+name,onclick:e=>zoom(e.target.src)}),
+  h("div",{className:"tools",style:"justify-content:center"},h("button",{onclick:e=>download(ref,name+"-qr.jpg",e.target)},"Save QR"),h("button",{className:"ghost",onclick:e=>copyImage(ref,e.target)},"Copy QR")));
 const fold=(title,...k)=>h("details",{},h("summary",{},title),h("div",{},...k));
 const card=(icon,title,sub,value,chips,...more)=>h("details",{},h("summary",{},icon,
   h("div",{className:"info"},title,sub&&h("span",{},sub),h("div",{className:"chips"},chips.filter(Boolean).map(c=>h("i",{},c)))),
@@ -361,8 +381,8 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files"};
-const BOX={link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles"};
+const GROUPS={emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files"};
+const BOX={emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles"};
 function arranged(blocks){
   const out=[], made={}, pics=[]; let slot;
   for(const b of blocks){
@@ -406,29 +426,31 @@ function blockView(b){
     const net=b.net||(b.label||"").match(/smart|globe|tnt|dito|sun|\btm\b/i)?.[0].toLowerCase();
     const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":BRANDS[{sun:"suncellular",tm:"touchmobile"}[net]||net];
     return h("details",{name:"contact"},h("summary",{},site?logo({label:b.label,url:site}):emoji("📱"),h("span",{},b.value)),h("div",{},
-      b.label&&h("small",{},b.label), copyRow(net?net.toUpperCase():"",b.value), b.note&&h("p",{},b.note),
+      b.label&&h("small",{},b.label), copyRow(net?net.toUpperCase():"",b.value), b.note&&copyRow("Description",b.note),
       h("div",{className:"tools"},b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
         b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"))));
   }
   if(b.type==="link" && (safeUrl(b.url)||b.user||b.qr||b.note)){
     const name=b.label||"Link", site=b.site||(!b.url&&PLATFORMS.find(x=>x[0].toLowerCase()===name.toLowerCase())?.[1]);
-    return h("details",{name:"social"},h("summary",{title:name,"aria-label":name},logo({...b,site})),h("div",{},h("strong",{},name),
-      b.user&&copyRow("Username or number",b.user), b.note&&h("p",{},b.note),
-      b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+name,onclick:e=>zoom(e.target.src)}),
-      safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:appLink(b.url),rel:"noopener"},"Open "+name))));
+    const go=safeUrl(b.url)?appLink(b.url):chatLink(name,b.user), attrs={title:name,"aria-label":name}, icon=logo({...b,site});
+    if(go && !b.qr && !b.note) return h("a",{href:go,rel:"noopener",...attrs},icon);
+    return h("details",{name:"social"},h("summary",attrs,icon),h("div",{},h("strong",{},name),
+      b.user&&copyRow("Username or number",b.user), b.note&&copyRow("Description",b.note), b.qr&&qrBlock(b.qr,name),
+      go&&h("p",{},h("a",{className:"btn",href:go,rel:"noopener"},"Open "+name))));
   }
   if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
-    b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
-    b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
+    b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&copyRow("Description",b.note),
+    b.qr&&qrBlock(b.qr,b.bank||"payment"));
   if(b.type==="game" && (b.label||b.user||b.number||b.note)) return tile("game",b.label||"Game",
-    b.user&&copyRow("IGN",b.user), b.number&&copyRow("Game ID",b.number), b.rank&&copyRow("Rank",b.rank), b.role&&copyRow("Role or main hero",b.role), b.note&&h("p",{},b.note));
-  if(b.type==="emergency" && (b.name||b.phone)) return box(h("small",{},"Emergency contact"), card(emoji("🚨"), b.name||b.phone, b.relation, b.phone, [],
-    b.phone&&h("p",{},b.phone), b.note&&h("p",{},b.note), b.phone&&h("a",{className:"btn",href:"tel:"+b.phone.replace(/\s/g,"")},"Call")));
+    b.user&&copyRow("IGN",b.user), b.number&&copyRow("Game ID",b.number), b.rank&&copyRow("Rank",b.rank), b.role&&copyRow("Role or main hero",b.role), b.note&&copyRow("Description",b.note));
+  if(b.type==="emergency" && (b.name||b.phone)) return h("details",{name:"emergency"},h("summary",{},emoji("🚨"),h("span",{},b.name||b.phone)),h("div",{},
+    b.relation&&h("small",{},b.relation), b.phone&&copyRow("Number",b.phone), b.note&&copyRow("Medical notes",b.note),
+    b.phone&&h("a",{className:"btn",href:"tel:"+b.phone.replace(/\s/g,"")},"Call")));
   if(b.type==="hobbies" && b.value) return box(h("small",{},"Hobbies and interests"), h("div",{className:"chips"},b.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(x=>h("i",{},x))));
   if(b.type==="stats" && (b.height||b.weight||b.blood||b.note)) return box(h("small",{},"Physical stats"),
-    h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&h("p",{},b.note));
+    h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&copyRow("Description",b.note));
   if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
-    b.note&&h("p",{},b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
+    b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
   if(b.type==="gallery" && b.imgs?.length) return true;
   if(b.type==="photo" && b.img) return true;
   if(b.type==="file" && (b.file||safeUrl(b.url))) return row(emoji("📄"), b.label||b.name||"File",
@@ -455,13 +477,13 @@ function showCard(d){
     h("header",{className:"profile"},
       d.photo?img(d.photo,{className:"avatar",alt:d.name,onclick:()=>viewer([d.photoFull||d.photo],0)}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
       d.name&&h("h1",{},d.name), d.title&&h("p",{className:"role"},d.title), d.bio&&h("p",{className:"bio"},d.bio),
-      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save contact")),
+      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"👤 Save contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     song(),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 6"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 7"))
   ].filter(Boolean));
 }
 
@@ -713,7 +735,7 @@ function renderEditor(){
     h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
-      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), toggle(d.vis,"save",'Show "Save my contact" button')),
+      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), toggle(d.vis,"save","Show the Save contact button")),
     h("h2",{},"Page you are editing"),
     h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
