@@ -10,7 +10,7 @@
 html{background:var(--c1,#0b1220)}
 body{margin:0;min-height:100vh;font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text,#f8fafc);-webkit-font-smoothing:antialiased}
 #bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(165deg,var(--c1,#0b1220),var(--c2,#1e293b));background-size:cover;background-position:center}
-main{max-width:460px;margin:0 auto;padding:32px 20px 96px;min-height:100vh;display:flex;flex-direction:column}
+main{max-width:460px;margin:0 auto;padding:32px 20px 160px;min-height:100vh;display:flex;flex-direction:column}
 .center{text-align:center}
 .profile{text-align:center;padding:4px 0 8px}
 .avatar{display:inline-grid;place-items:center;width:112px;height:112px;border-radius:50%;object-fit:cover;border:2px solid var(--accent,#d9b26f);padding:3px;font-size:34px;font-weight:600;letter-spacing:.04em}
@@ -43,7 +43,14 @@ input[type=color]{height:46px;padding:4px}
 .bar button{flex:1;max-width:140px}
 .bar .ghost{color:#fff}
 .thumb{max-width:110px;max-height:110px;display:block;margin:8px 0;border-radius:10px}
-#music{position:fixed;top:12px;right:12px}
+#music{position:fixed;left:8px;right:8px;bottom:8px;z-index:3;max-width:460px;margin:auto;padding:8px;background:#111827;color:#fff;border:1px solid #334155;border-radius:14px}
+#music .ctl{display:flex;gap:8px;align-items:center}#music .ctl span{margin-right:auto;font-weight:600}#music button{padding:8px 12px}#music iframe{margin:8px 0 0;height:80px}#music.big iframe{height:min(var(--h),50vh)}
+details{border-bottom:1px solid rgba(255,255,255,.1)}details:last-child{border:0}summary{display:flex;gap:12px;align-items:center;padding:12px 0;cursor:pointer;font-weight:600;list-style:none}summary::after{content:"+";margin-left:auto;opacity:.6}details[open] summary::after{content:"−"}details>div{padding-bottom:12px}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:12px;text-align:center}.logos a{color:inherit;text-decoration:none;font-size:13px;display:grid;justify-items:center;align-content:start;gap:6px}
+.logo{width:44px;height:44px;border-radius:12px;background:#fff;padding:6px;object-fit:contain}
+.copy{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0;text-align:left}.copy button{flex:none;padding:8px 12px}
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;cursor:pointer}
+.zoom{position:fixed;inset:0;z-index:9;background:#000;overflow:auto;display:grid;place-items:center}.zoom img{max-width:100%;max-height:100vh}.zoom button{position:fixed;top:12px;right:12px}
 .banner{background:#b91c1c;color:#fff;border-radius:10px;padding:8px;font-size:14px;margin-bottom:12px}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:20px 0 8px;padding:5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:14px;scrollbar-width:none}
 .tabs button{flex:1 0 auto;white-space:nowrap;padding:9px 14px}
@@ -81,7 +88,10 @@ const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 const baseTheme = () => ({c1:"#0b1220",c2:"#1e293b",text:"#f8fafc",accent:"#d9b26f",bgImage:""});
 const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
 const newBlock = {
-  link:()=>({type:"link",label:"Facebook",url:"",show:true}),
+  link:()=>({type:"link",label:"Facebook",url:"",note:"",show:true}),
+  game:()=>({type:"game",label:"",user:"",number:"",note:"",show:true}),
+  info:()=>({type:"info",label:"",year:"",role:"",awards:"",note:"",show:true}),
+  gallery:()=>({type:"gallery",label:"Gallery",imgs:[],show:true}),
   contact:()=>({type:"contact",label:"Mobile",kind:"phone",value:"",show:true}),
   bank:()=>({type:"bank",bank:"",holder:"",number:"",qr:"",showNumber:true,showQr:true,show:true}),
   file:()=>({type:"file",label:"My resume",file:"",name:"",url:"",show:true}),
@@ -90,7 +100,7 @@ const newBlock = {
   text:()=>({type:"text",label:"",value:"",show:true}),
   heading:()=>({type:"heading",label:"New section",show:true})
 };
-const typeNames = {link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
+const typeNames = {info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
   file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title"};
 
 const defaults = () => ({
@@ -259,20 +269,21 @@ async function download(ref,name,btn){
   btn.textContent=label; btn.disabled=false;
 }
 
-/* ---------- MP3 music (phones block autoplay, so start on first tap) ---------- */
+/* ---------- music strip ---------- */
 let musicRef="";
 function setMusic(ref){
-  document.getElementById("music")?.remove();
-  if(ref!==musicRef){ musicRef=ref; audio.pause(); audio.removeAttribute("src"); }
+  if(ref===musicRef && (!ref || document.getElementById("music"))) return;
+  musicRef=ref; audio.pause(); audio.removeAttribute("src"); document.getElementById("music")?.remove();
   if(!ref) return;
-  const b=h("button",{id:"music",onclick:e=>{e.stopPropagation(); audio.paused?audio.play():audio.pause();}}, audio.paused?"▶ Music":"⏸ Music");
-  audio.onplay=()=>b.textContent="⏸ Music"; audio.onpause=()=>b.textContent="▶ Music";
-  document.body.append(b);
-  source(ref).then(src=>{
-    if(musicRef!==ref || editing) return;
-    if(audio.getAttribute("src")!==src) audio.src=src;
-    document.addEventListener("click",e=>{ if(e.target!==b && !editing && musicRef===ref) audio.play().catch(()=>{}); },{once:true});
-  }).catch(()=>b.remove());
+  const e=embed(ref), slot=h("div"), strip=h("div",{id:"music"});
+  const stop=()=>{ audio.pause(); audio.currentTime=0; slot.replaceChildren(); };
+  const play=async()=>{
+    if(e){ const src=e.name==="Spotify"?e.src:e.src+(e.src.includes("?")?"&":"?")+"autoplay=1"; slot.replaceChildren(player({...e,src})); strip.style.setProperty("--h",e.height+"px"); return; }
+    try{ if(!audio.src) audio.src=await source(ref); if(musicRef===ref) await audio.play(); }catch{ alert("Could not play this music."); }
+  };
+  strip.append(h("div",{className:"ctl"},h("span",{},"Music"),h("button",{onclick:play},"▶ Play"),h("button",{onclick:stop},"■ Stop"),
+    e&&h("button",{onclick:()=>{ if(!slot.firstChild) play(); strip.classList.toggle("big"); }},"⤢")),slot);
+  document.body.append(strip);
 }
 
 /* ---------- card view ---------- */
@@ -292,20 +303,52 @@ function saveContact(d){
   h("a",{href:URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/vcard"})),download:"contact.vcf"}).click();
 }
 
+const fold=(title,...k)=>h("details",{},h("summary",{},title),h("div",{},...k));
+const copyRow=(label,v)=>h("div",{className:"copy"},h("div",{},label&&h("small",{},label),h("p",{},v)),h("button",{className:"ghost",onclick:e=>copy(v,e.target)},"Copy"));
+function logo(b){ /* each site's own icon, with a letter if it can't load */
+  const letter=()=>h("span",{className:"mono logo"},(b.label||"↗").charAt(0).toUpperCase());
+  let host; try{host=new URL(safeUrl(b.url)).hostname}catch{return letter()}
+  const i=h("img",{className:"logo",alt:"",src:"https://www.google.com/s2/favicons?sz=64&domain="+encodeURIComponent(host)});
+  i.onerror=()=>i.replaceWith(letter()); return i;
+}
+function zoom(src){
+  const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
+  document.body.append(z);
+}
+const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games"};
+function arranged(blocks){
+  const out=[], made={};
+  for(const b of blocks){
+    const v=blockView(b); if(!v) continue;
+    if(!GROUPS[b.type]){ out.push(v); continue; }
+    if(!made[b.type]){ made[b.type]=h("div",{className:b.type==="link"?"box logos":"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
+    made[b.type].append(v);
+  }
+  return out;
+}
+
 function blockView(b){
   const box=(...k)=>h("div",{className:"box"},...k);
   if(b.type==="heading") return h("h2",{},b.label);
-  if(b.type==="text" && b.value) return box(h("small",{},b.label),h("p",{},b.value));
+  if(b.type==="text" && b.value) return box(h("small",{},b.label),copyRow("",b.value));
   if(b.type==="contact" && b.value){
-    const href=b.kind==="phone"?"tel:"+b.value.replace(/\s/g,""):b.kind==="email"?"mailto:"+b.value:"";
-    return box(h("small",{},b.label), h("p",{}, href?h("a",{href,style:"color:inherit"},b.value):b.value));
+    const tel=b.value.replace(/\s/g,"");
+    return fold(b.label||b.value, copyRow("",b.value), b.note&&h("p",{},b.note),
+      b.kind==="phone"&&h("div",{className:"tools"},h("a",{className:"btn",href:"tel:"+tel},"Call"),h("a",{className:"btn ghost",href:"sms:"+tel},"Text")),
+      b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"));
   }
-  if(b.type==="link" && safeUrl(b.url)) return h("a",{className:"box row",href:appLink(b.url),rel:"noopener"}, h("span",{className:"mono","aria-hidden":"true"},(b.label||"↗").trim().charAt(0).toUpperCase()), h("span",{},b.label||b.url), h("span",{className:"go","aria-hidden":"true"},"›"));
-  if(b.type==="bank") return h("div",{className:"box center"},
-    h("strong",{},b.bank), b.holder&&h("p",{},b.holder),
-    b.number&&h("div",{}, h("div",{className:"num"},b.number), h("button",{className:"ghost",onclick:e=>copy(b.number,e.target)},"Copy")),
-    b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank}));
-  if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label}), b.label&&h("p",{},b.label));
+  if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener"}, logo(b), h("span",{},b.label||"Link"), b.note&&h("span",{className:"hint"},b.note));
+  if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return fold(b.bank||"Account",
+    b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
+    b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
+  if(b.type==="game" && (b.user||b.number||b.note)) return fold(b.label||"Game",
+    b.user&&copyRow("Username",b.user), b.number&&copyRow("ID / number",b.number), b.note&&h("p",{},b.note));
+  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return box(h("strong",{},b.label),
+    b.role&&h("p",{},b.role), b.year&&h("p",{className:"hint"},b.year), b.note&&h("p",{},b.note),
+    b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
+  if(b.type==="gallery" && b.imgs?.length) return h("div",{}, h("h2",{},b.label), h("div",{className:"gallery"},
+    b.imgs.map(r=>img(r,{alt:b.label,onclick:e=>zoom(e.target.src)}))));
+  if(b.type==="photo" && b.img) return h("div",{className:"box center"}, img(b.img,{style:"width:100%;border-radius:10px",alt:b.label,onclick:e=>zoom(e.target.src)}), b.label&&h("p",{},b.label));
   if(b.type==="file" && (b.file||safeUrl(b.url))) return h("div",{className:"box center"}, h("strong",{},b.label||b.name),
     b.file&&h("p",{},h("button",{onclick:e=>download(b.file,b.name,e.target)},"Download "+(b.name.split(".").pop()||"file").toUpperCase())),
     safeUrl(b.url)&&h("p",{},h("a",{className:"btn",href:safeUrl(b.url),target:"_blank",rel:"noopener"},"Open file link")));
@@ -318,11 +361,11 @@ function blockView(b){
 }
 
 function showCard(d){
-  const pages=d.pages.filter(p=>p.music||p.blocks.some(x=>blockView(x)));
+  const pages=d.pages.filter(p=>(p.music&&!p.musicOff)||p.blocks.some(x=>blockView(x)));
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   theme(page?.ownTheme?page.theme:d.theme);
-  const music=page?.music||d.music, e=embed(music);
+  const music=page?.musicOff?"":page?.music||d.music;
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
   app.replaceChildren(...[
     DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
@@ -332,12 +375,11 @@ function showCard(d){
       d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save my contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
-    e&&player(e),
-    ...(page?page.blocks.map(blockView):[]),
+    ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
         previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"))
   ].filter(Boolean));
-  setMusic(e?"":music);
+  setMusic(music);
 }
 
 /* ---------- login ---------- */
@@ -347,7 +389,7 @@ const loginHelp = {
   "auth/operation-not-allowed":"Turn on Google in Firebase: Authentication, Sign-in method."
 };
 function showLogin(message=""){
-  editing=true;
+  editing=true; setMusic("");
   const msg=h("p",{role:"alert"},message);
   app.replaceChildren(h("div",{className:"box center"},
     h("h1",{},"Creator log in"), DEMO&&h("p",{},"Demo: no real Google account is used yet."), msg,
@@ -425,25 +467,60 @@ function mediaField(obj,key,label){
 
 const move=(arr,i,n)=>{ const j=i+n; if(j<0||j>=arr.length) return false; [arr[i],arr[j]]=[arr[j],arr[i]]; return true; };
 
+/* Keeps the original picture data, but removes location and camera details from JPEGs */
+async function cleanPhoto(f){
+  if(f.size>2*MAX_FILE) throw new Error("Photo is over 10 MB.");
+  if(f.type!=="image/jpeg") return upload(await readFile(f));
+  const a=new Uint8Array(await f.arrayBuffer()), v=new DataView(a.buffer), keep=[]; let p=2, turn=1;
+  while(p+4<a.length && a[p]===255 && a[p+1]!==218){
+    const m=a[p+1], n=v.getUint16(p+2);
+    if(m===225 && v.getUint32(p+4)===0x45786966){
+      const t=p+10, le=a[t]===73, d=t+v.getUint32(t+4,le);
+      for(let i=0;i<v.getUint16(d,le);i++){ const q=d+2+i*12; if(v.getUint16(q,le)===274) turn=v.getUint16(q+8,le); }
+    }
+    if(m!==225 && m!==237) keep.push(a.subarray(p,p+2+n));
+    p+=2+n;
+  }
+  let end=p; while(end+1<a.length && !(a[end]===255&&a[end+1]===217)) end++;
+  const exif=new Uint8Array([255,225,0,34,69,120,105,102,0,0,77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,turn,0,0,0,0,0,0]);
+  return upload(await readFile(new Blob([a.subarray(0,2),exif,...keep,a.subarray(p,end+2)],{type:"image/jpeg"})));
+}
+function original(b){
+  return h("div",{},chooser("Choose a photo","image/*",async f=>{ b.img=await cleanPhoto(f); }), b.img&&img(b.img,{className:"thumb",alt:""}));
+}
+function galleryEditor(b){
+  const note=h("p",{className:"hint"},"Choose 4 or more photos, up to 10 MB each.");
+  return h("div",{},h("label",{},"Add photos",h("input",{type:"file",accept:"image/*",multiple:true,onchange:async e=>{
+      let failed="";
+      for(const f of e.target.files){ note.textContent="Uploading "+f.name+"…"; try{ b.imgs.push(await cleanPhoto(f)); }catch(err){ failed=err.code||err.message; } }
+      if(failed) alert("A photo was not uploaded: "+failed);
+      renderEditor();
+    }})),note,
+    b.imgs.map((r,i)=>h("div",{className:"copy"},img(r,{className:"thumb",alt:""}),h("button",{className:"danger",onclick:()=>{b.imgs.splice(i,1);renderEditor();}},"Remove"))));
+}
+
 function blockEditor(b,i,arr){
   let f=[];
   if(b.type==="heading") f=[field(b,"label","Title")];
   if(b.type==="text") f=[field(b,"label","Label"),field(b,"value","Text","area")];
-  if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link")];
+  if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link"),field(b,"note","Short description","area")];
   if(b.type==="contact"){
     const s=h("select",{onchange:e=>b.kind=e.target.value},["phone","email","address"].map(t=>h("option",{value:t},t))); s.value=b.kind;
-    f=[field(b,"label","Label"),h("label",{},"Type",s),field(b,"value","Number / email / address")];
+    f=[field(b,"label","Label"),h("label",{},"Type",s),field(b,"value","Number / email / address"),field(b,"note","Description (whose number, best time to call…)","area")];
   }
   if(b.type==="bank") f=[field(b,"bank","Bank or e-wallet"), field(b,"holder","Account name"),
     field(b,"number","Account number (not your ATM / credit card number)","text",{inputMode:"numeric"}), toggle(b,"showNumber","Show number"),
-    picture(b,"qr","QR screenshot (crop it first)",900,.92), toggle(b,"showQr","Show QR")];
-  if(b.type==="photo") f=[picture(b,"img","Choose from your photos",1200,.82),field(b,"label","Caption")];
+    picture(b,"qr","QR screenshot (crop it first)",900,.92), toggle(b,"showQr","Show QR"), field(b,"note","Description","area")];
+  if(b.type==="photo") f=[original(b),field(b,"label","Caption")];
   if(b.type==="file") f=[field(b,"label","Title"),
     chooser("Attach file (up to 5 MB)",".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,image/*",async x=>{ b.file=await sized(x); b.name=x.name; }),
     b.file&&h("p",{},"Attached: "+b.name),
     b.file&&h("button",{className:"danger",onclick:()=>{b.file="";b.name="";renderEditor();}},"Remove file"),
     field(b,"url","Or a file link (Google Drive etc.) for big files","url")];
   if(b.type==="media") f=[field(b,"label","Title (optional)"),mediaField(b,"url","TikTok, YouTube or Spotify link")];
+  if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"note","Description (server, rank…)","area")];
+  if(b.type==="info") f=[field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area")];
+  if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
   return h("div",{className:"box"}, h("small",{},typeNames[b.type]), ...f.filter(Boolean), toggle(b,"show"),
     h("div",{className:"tools"},
       h("button",{className:"ghost",onclick:()=>{ if(move(arr,i,-1)) renderEditor(); }},"↑"),
@@ -463,7 +540,7 @@ function musicFields(obj){
 }
 
 async function openEditor(keepDraft){
-  previewing=false; editing=true; audio.pause(); document.getElementById("music")?.remove();
+  previewing=false; editing=true; setMusic("");
   if(!keepDraft){
     app.textContent="Loading your details…";
     try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; }
@@ -496,7 +573,7 @@ function renderEditor(){
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
     p&&h("div",{className:"box"}, field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
-      h("p",{},"Music for this page (empty = main music)"), ...musicFields(p),
+      toggle(p,"musicOff","No music on this page",true), ...(p.musicOff?[]:[h("p",{},"Music for this page (empty = main music)"), ...musicFields(p)]),
       h("div",{className:"tools"},
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,-1)){tab--;renderEditor();} }},"← Move"),
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
