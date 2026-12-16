@@ -82,6 +82,10 @@ summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px
 .shots{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .shot{display:block;width:100%;padding:0;text-align:left;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden}
 .shot img{width:100%;aspect-ratio:4/3;object-fit:contain;display:block;background:rgba(0,0,0,.25)}.shot span{display:block;padding:8px 10px;font-weight:600;font-size:13px}
+.pro h2{font-size:12px;letter-spacing:.2em;opacity:.8;border-bottom:1px solid rgba(100,116,139,.45);padding-bottom:6px;margin:32px 0 12px}
+.pro details,.pro .box,.pro .tabs button,.pro .wide,.pro .avatar{border-radius:6px}
+.pro .profile{text-align:left}.pro .role{text-transform:uppercase;letter-spacing:.12em;font-size:12px}
+.pro details,.pro .box{box-shadow:0 1px 3px rgba(15,23,42,.12)}
 </style>
 </head>
 <body>
@@ -109,6 +113,7 @@ const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 
 /* ---------- data ---------- */
 const baseTheme = () => ({c1:"#0b1220",c2:"#1e293b",text:"#f8fafc",accent:"#d9b26f",bgImage:""});
+const proTheme = () => ({c1:"#f8fafc",c2:"#e2e8f0",text:"#0f172a",accent:"#1e3a8a",bgImage:""});
 const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
 const newBlock = {
   emergency:()=>({type:"emergency",name:"",relation:"",phone:"",note:"",show:true}),
@@ -134,7 +139,7 @@ const defaults = () => ({
   name:"Your Name", phone:"", email:"", title:"Your title or school", bio:"A short intro about you.", photo:"",
   vis:{photo:true,name:true,title:true,bio:true,save:true},
   theme:baseTheme(), music:"",
-  pages:[{...newPage("Personal"),blocks:[newBlock.contact(),newBlock.link()]},newPage("Business"),newPage("Gaming"),newPage("Work")]
+  pages:[{...newPage("Personal"),blocks:[newBlock.contact(),newBlock.link()]},{...newPage("Business"),ownTheme:true,pro:true,theme:proTheme()},newPage("Gaming"),newPage("Work")]
 });
 function fill(x){
   const d=defaults(); if(!x) return d;
@@ -389,7 +394,7 @@ const row=(icon,title,...k)=>h("details",{},h("summary",{},icon,h("span",{},titl
 const tile=(group,title,...k)=>h("details",{name:group},h("summary",{},brand(title),title),h("div",{},...k));
 const copyRow=(label,v)=>h("div",{className:"copy"},h("div",{},label&&h("small",{},label),h("p",{},v)),h("button",{className:"ghost",onclick:e=>copy(v,e.target)},"Copy"));
 const BRANDS={smart:"smart.com.ph",globe:"globe.com.ph",tnt:"tntph.com",dito:"dito.ph",suncellular:"suncellular.com.ph",touchmobile:"tm.com.ph",gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
-  mobilelegends:"mobilelegends.com",mlbb:"mobilelegends.com",valorant:"playvalorant.com",leagueoflegends:"leagueoflegends.com",roblox:"roblox.com",steam:"steampowered.com",codm:"callofduty.com",callofduty:"callofduty.com",pubg:"pubgmobile.com",genshin:"genshin.hoyoverse.com",freefire:"ff.garena.com",dota:"dota2.com",minecraft:"minecraft.net",fortnite:"fortnite.com",discord:"discord.com"};
+  mobilelegends:"mobilelegends.com",mlbb:"mobilelegends.com",valorant:"playvalorant.com",leagueoflegends:"leagueoflegends.com",roblox:"roblox.com",steam:"steampowered.com",codm:"callofduty.com",callofduty:"callofduty.com",pubg:"pubgmobile.com",genshin:"genshin.hoyoverse.com",freefire:"ff.garena.com",dota:"dota2.com",minecraft:"minecraft.net",fortnite:"fortnite.com",discord:"discord.com",wildrift:"wildrift.leagueoflegends.com",clashofclans:"supercell.com",clashroyale:"supercell.com",brawlstars:"supercell.com",apex:"ea.com",efootball:"konami.com",fifa:"ea.com",honkai:"hoyoverse.com",starrail:"hoyoverse.com",wutheringwaves:"wutheringwaves.kurogames.com",amongus:"innersloth.com",cod:"callofduty.com",ragnarok:"ro.gnjoy.com",teamfighttactics:"teamfighttacticsgame.com",tft:"leagueoflegends.com",epic:"epicgames.com",gta:"rockstargames.com",overwatch:"overwatch.blizzard.com"};
 function brand(name){
   const n=(name||"").toLowerCase().replace(/[^a-z0-9]/g,""), k=Object.keys(BRANDS).find(k=>n.includes(k));
   return logo({label:name,url:k?BRANDS[k]:""});
@@ -406,8 +411,19 @@ function zoom(src){
 }
 const GROUPS={emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
 const BOX={emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles",showcase:"shots"};
+function styleBox(el,type){
+  const t=SECTIONS.find(x=>x[3].includes(type))?.[0], c=curCS[t]; if(!c) return;
+  if(c.color){ el.style.background=c.blur?c.color+"88":c.color; el.style.padding="12px"; el.style.borderRadius="14px"; }
+  if(c.blur){ el.style.backdropFilter=el.style.webkitBackdropFilter="blur(14px)"; if(!c.color){ el.style.background="rgba(255,255,255,.12)"; el.style.padding="12px"; el.style.borderRadius="14px"; } }
+  if(c.img) source(c.img).then(u=>{ el.style.backgroundImage=`linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),url("${u}")`; el.style.backgroundSize="cover"; el.style.backgroundPosition="center"; el.style.padding="12px"; el.style.borderRadius="14px"; }).catch(()=>{});
+}
+function ordered(p){
+  const o=p.order; if(!o||!o.length) return p.blocks;
+  const rank=b=>{ const i=SECTIONS.findIndex(x=>x[3].includes(b.type)); const j=o.indexOf(SECTIONS[i]?.[0]); return j<0?99:j; };
+  return p.blocks.map((b,i)=>[b,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]);
+}
 function arranged(blocks){
-  const out=[], made={}, pics=[]; let slot;
+  const out=[], made={}, pics=[]; let slot; curShowcases=blocks.filter(b=>b.type==="showcase");
   for(const b of blocks){
     const v=blockView(b); if(!v) continue;
     if(b.type==="photo"||b.type==="gallery"){
@@ -415,7 +431,7 @@ function arranged(blocks){
       if(!slot){ slot=h("section"); out.push(slot); } continue;
     }
     if(!GROUPS[b.type]){ out.push(v); continue; }
-    if(!made[b.type]){ made[b.type]=h("div",{className:BOX[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
+    if(!made[b.type]){ made[b.type]=h("div",{className:BOX[b.type]||"box"}); styleBox(made[b.type],b.type); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
     made[b.type].append(v);
   }
   if(slot) slot.append(...[h("h2",{},"Gallery"),
@@ -441,13 +457,16 @@ function wholeGallery(pics){
 }
 
 /* tap a product or project: swipe its photos, read details, download files */
-function detail(b){
+let curShowcases=[], curCS={};
+function detail(b,list=[b],at0=0){
+  const go=n=>{ const j=at0+n; if(j<0||j>=list.length) return; z.remove(); detail(list[j],list,j); };
+  let x0=null;
   const pics=b.imgs?.length?b.imgs:[b.cover].filter(Boolean); let at=0;
   const count=h("span",{}), slides=h("div",{className:"slides"},pics.map(r=>h("div",{},img(r,{alt:""}))));
   const show=()=>count.textContent=pics.length>1?(at+1)+" / "+pics.length+" · swipe":"";
-  const z=h("div",{className:"viewer"},slides,h("div",{style:"padding:12px;max-height:42vh;overflow:auto"},h("strong",{},b.label||""),b.note&&h("p",{},b.note),
+  const z=h("div",{className:"viewer"},slides,h("div",{style:"padding:12px;max-height:42vh;overflow:auto",ontouchstart:e=>{x0=e.touches[0].clientX;},ontouchend:e=>{ if(x0===null) return; const dx=e.changedTouches[0].clientX-x0; x0=null; if(Math.abs(dx)>60) go(dx<0?1:-1); }},h("strong",{},b.label||""),list.length>1&&h("small",{style:"display:block;opacity:.7"},"Item "+(at0+1)+" of "+list.length+" · swipe here or tap Next"),b.note&&h("p",{},b.note),
     ...(b.files||[]).map(f=>h("p",{},h("button",{className:"ghost",onclick:e=>download(f.ref,f.name,e.target)},"Download "+f.name))),
-    h("div",{className:"tools"},count,h("button",{onclick:()=>z.remove()},"Close"))));
+    h("div",{className:"tools"},count,list.length>1&&h("button",{className:"ghost",onclick:()=>go(-1)},"‹ Previous"),list.length>1&&h("button",{className:"ghost",onclick:()=>go(1)},"Next ›"),h("button",{onclick:()=>z.remove()},"Close"))));
   document.body.append(z); show(); slides.onscroll=()=>{ at=Math.round(slides.scrollLeft/slides.clientWidth); show(); };
 }
 function blockView(b){
@@ -485,7 +504,7 @@ function blockView(b){
   if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
     b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)),
     b.imgs?.length&&h("div",{className:"gallery"},b.imgs.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(b.imgs,i)}))));
-  if(b.type==="showcase" && (b.cover||b.imgs?.length||b.label||b.note)) return h("button",{className:"shot",onclick:()=>detail(b)},
+  if(b.type==="showcase" && (b.cover||b.imgs?.length||b.label||b.note)) return h("button",{className:"shot",onclick:()=>detail(b,curShowcases,Math.max(0,curShowcases.indexOf(b)))},
     b.cover?img(b.cover,{alt:b.label||"Item"}):h("div",{className:"mono",style:"width:100%;height:90px;border-radius:0"},"🛍️"),h("span",{},b.label||"Item"));
   if(b.type==="gallery" && b.imgs?.length) return true;
   if(b.type==="photo" && b.img) return true;
@@ -504,7 +523,7 @@ function showCard(d){
   const pages=d.pages.filter(p=>p.music||p.blocks.some(x=>blockView(x)));
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
-  theme(page?.ownTheme?page.theme:d.theme);
+  curCS=page?.cs||{}; theme(page?.ownTheme?page.theme:d.theme); document.body.classList.toggle("pro",!!page?.pro);
   const music=page?.music||"";
   const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
@@ -517,9 +536,9 @@ function showCard(d){
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     song(),
-    ...(page?arranged(page.blocks):[]),
+    ...(page?arranged(ordered(page)):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 10"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 12"))
   ].filter(Boolean));
 }
 
@@ -733,11 +752,31 @@ function pickPlatform(page){
     h("button",{className:"wide",onclick:close},"Cancel")));
   document.body.append(z);
 }
+function copySheet(p,types,title){
+  const close=()=>z.remove(), others=draft.pages.filter(x=>x!==p);
+  const z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) close(); }},h("div",{},h("strong",{},"Copy "+title+" to which page?"),
+    h("div",{className:"grid"},others.map(t=>h("button",{onclick:()=>{ const items=p.blocks.filter(b=>types.includes(b.type));
+      if(!items.length){ alert("Nothing to copy yet."); return; }
+      t.blocks.push(...items.map(b=>JSON.parse(JSON.stringify(b)))); close(); tab=draft.pages.indexOf(t); renderEditor(); }},t.name))),
+    h("button",{className:"wide",onclick:close},"Cancel")));
+  document.body.append(z);
+}
 function pageSections(p){
-  return SECTIONS.map(([title,icon,desc,types])=>{
+  const list=(()=>{ const o=p.order||[]; return [...SECTIONS].sort((a,b)=>((o.indexOf(a[0])+1)||99)-((o.indexOf(b[0])+1)||99)); })();
+  const shiftSec=(title,n)=>{ const names=list.map(x=>x[0]), i=names.indexOf(title), j=i+n; if(j<0||j>=names.length) return;
+    [names[i],names[j]]=[names[j],names[i]]; p.order=names; renderEditor(); };
+  return list.map(([title,icon,desc,types])=>{
     const items=p.blocks.map((b,i)=>types.includes(b.type)?blockEditor(b,i,p.blocks):null).filter(Boolean);
     const button=(text,fn)=>h("button",{className:"add",onclick:fn},"+ Add "+text);
-    return sec(title,icon,title,desc,items.length||"None", ...items,
+    return sec(title,icon,title,desc,items.length||"None",
+      (()=>{ p.cs=p.cs||{}; const c=p.cs[title]=p.cs[title]||{color:"",img:"",blur:false};
+        return h("div",{className:"copy",style:"display:block"},h("strong",{},"Look of this section’s box"),
+          field(c,"color","Box color (leave as is for default)","color"),
+          h("button",{className:"ghost",onclick:()=>{ c.color=""; c.img=""; c.blur=false; renderEditor(); }},"Reset box look"),
+          toggle(c,"blur","Blurry glass look (see-through, blurs the background)",true),
+          picture(c,"img","Box picture (optional)",900,.8)); })(),
+      h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>shiftSec(title,-1)},"↑ Move section up"),h("button",{className:"ghost",onclick:()=>shiftSec(title,1)},"↓ Move down"),
+        draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>copySheet(p,types,title)},"📋 Copy to another page")), ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
         :types.filter(t=>t!=="photo").map(t=>button({emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
   });
@@ -754,7 +793,7 @@ function musicFields(obj){
     obj.music&&h("button",{className:"danger",onclick:()=>{obj.music="";renderEditor();}},"Remove music")].filter(Boolean);
 }
 
-let guard=null; /* lock state, visits and blocked devices */
+let guard=null, showVisits=20; /* lock state, visits and blocked devices */
 async function loadGuard(){
   try{ guard=await store.loadGate(); }catch(e){ guard={error:e.code||e.message}; }
   if(editing && draft) renderEditor();
@@ -770,12 +809,14 @@ function guardSection(){
   const rowOf=(id,device,line)=>h("div",{className:"copy"},h("div",{},h("p",{},(names[id]?names[id]+" · ":"")+device+(id===myDevice?" (this phone)":"")),h("small",{},line+" · ID "+id.slice(0,4))),
     h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[id]||""); if(n!==null){ names[id]=n.trim(); renderEditor(); } }},"Name"),
     id!==myDevice&&h("button",{className:isBlocked(id)?"ghost":"danger",onclick:act(()=>store.setBlock(id,device,!isBlocked(id)))},isBlocked(id)?"Unblock":"Block")));
-  return head(g.locked?"Locked":"Open",
+  return [head(g.locked?"Locked":"Open",
     h("p",{},g.locked?"Your card is LOCKED. Nobody can open it.":"Your card is open to anyone with the link."),
     h("button",{className:"wide",onclick:act(()=>store.setLock(!g.locked))},g.locked?"🔓 Unlock my card":"🔒 Lock my card"),
-    h("h2",{},"Blocked devices ("+g.blocked.length+")"), ...g.blocked.map(x=>rowOf(x.id,x.device,"Blocked "+when(x.at))),
-    h("h2",{},"Recent visits"), ...(g.visits.length?g.visits.map(x=>rowOf(x.id,x.device,when(x.at))):[h("p",{},"No visits yet.")]),
-    h("button",{className:"ghost wide",onclick:loadGuard},"Refresh"));
+    h("h2",{},"Recent visits"), ...(g.visits.length?g.visits.slice(0,showVisits).map(x=>rowOf(x.id,x.device,when(x.at))):[h("p",{},"No visits yet.")]),
+    g.visits.length>showVisits&&h("button",{className:"ghost wide",onclick:()=>{ showVisits+=20; renderEditor(); }},"Show more visits ("+(g.visits.length-showVisits)+" more)"),
+    h("button",{className:"ghost wide",onclick:loadGuard},"Refresh")), 
+    sec("blocked","⛔","Blocked devices","All blocked devices in one place",g.blocked.length,
+      ...(g.blocked.length?g.blocked.map(x=>rowOf(x.id,x.device,"Blocked "+when(x.at))):[h("p",{},"No blocked devices.")]))];
 }
 
 async function openEditor(keepDraft){
@@ -795,12 +836,12 @@ function renderEditor(){
   if(!draft) return;
   const y=scrollY, d=draft; tab=Math.max(0,Math.min(tab,d.pages.length-1));
   const p=d.pages[tab];
-  theme(themeNow());
+  theme(themeNow()); document.body.classList.toggle("pro",!!p?.pro);
   const addPage=()=>{ const n=prompt("Name of the new page (e.g. School, Travel, Shop)"); if(n&&n.trim()){ d.pages.push(newPage(n.trim())); tab=d.pages.length-1; renderEditor(); } };
   app.replaceChildren(...[
     h("h1",{},"Creator dashboard"),
     h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
-    guardSection(),
+    ...[].concat(guardSection()),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
       field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), toggle(d.vis,"save","Show the Save contact button")),
@@ -810,7 +851,9 @@ function renderEditor(){
     ...(p?pageSections(p):[]),
     p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85)),
     p&&sec("page","⚙️","Page settings","Name, background, order, delete","", field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
-      toggle(p,"ownTheme","Different background for this page",true), ...(p.ownTheme?themeFields(p.theme):[]),
+      toggle(p,"ownTheme","Different background for this page",true), toggle(p,"pro","Professional layout (cleaner, for business)",true),
+      h("button",{className:"ghost",onclick:()=>{ p.ownTheme=true; p.pro=true; p.theme=proTheme(); renderEditor(); }},"Use professional look on this page"),
+      draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>{ const i=draft.pages.findIndex((x,k)=>k!==tab&&confirm("Copy EVERYTHING from the "+x.name+" page into "+p.name+"?")); if(i>=0){ p.blocks.push(...draft.pages[i].blocks.map(b=>JSON.parse(JSON.stringify(b)))); renderEditor(); } }},"Copy everything from another page…"), ...(p.ownTheme?themeFields(p.theme):[]),
       h("div",{className:"tools"},
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,-1)){tab--;renderEditor();} }},"← Move"),
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
