@@ -59,6 +59,11 @@ footer{margin-top:auto;padding-top:48px;text-align:center}
 footer button{background:transparent;border-color:rgba(255,255,255,.22);color:inherit;opacity:.75;font-weight:500}
 iframe{width:100%;border:0;border-radius:14px;display:block;margin:8px 0}
 .hint{font-size:13px;opacity:.75}
+.socials{display:flex;gap:14px;overflow-x:auto;justify-content:safe center}.socials a{flex:none;display:block}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:start}
+.tiles details{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:0 8px;min-width:0}.tiles details[open]{grid-column:1/-1;order:1;padding:0 12px}
+.tiles summary{flex-direction:column;gap:6px;text-align:center;font-size:13px}.tiles summary::after{content:none}
+.gallery{grid-template-columns:repeat(3,1fr)}
 </style>
 </head>
 <body>
@@ -304,7 +309,14 @@ function saveContact(d){
 }
 
 const fold=(title,...k)=>h("details",{},h("summary",{},title),h("div",{},...k));
+const tile=(group,title,...k)=>h("details",{name:group},h("summary",{},brand(title),title),h("div",{},...k));
 const copyRow=(label,v)=>h("div",{className:"copy"},h("div",{},label&&h("small",{},label),h("p",{},v)),h("button",{className:"ghost",onclick:e=>copy(v,e.target)},"Copy"));
+const BRANDS={gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
+  mobilelegends:"mobilelegends.com",mlbb:"mobilelegends.com",valorant:"playvalorant.com",leagueoflegends:"leagueoflegends.com",roblox:"roblox.com",steam:"steampowered.com",codm:"callofduty.com",callofduty:"callofduty.com",pubg:"pubgmobile.com",genshin:"genshin.hoyoverse.com",freefire:"ff.garena.com",dota:"dota2.com",minecraft:"minecraft.net",fortnite:"fortnite.com",discord:"discord.com"};
+function brand(name){
+  const n=(name||"").toLowerCase().replace(/[^a-z0-9]/g,""), k=Object.keys(BRANDS).find(k=>n.includes(k));
+  return logo({label:name,url:k?BRANDS[k]:""});
+}
 function logo(b){ /* each site's own icon, with a letter if it can't load */
   const letter=()=>h("span",{className:"mono logo"},(b.label||"↗").charAt(0).toUpperCase());
   let host; try{host=new URL(safeUrl(b.url)).hostname}catch{return letter()}
@@ -317,11 +329,15 @@ function zoom(src){
 }
 const GROUPS={link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games"};
 function arranged(blocks){
-  const out=[], made={};
+  const out=[], made={}; let photos;
   for(const b of blocks){
     const v=blockView(b); if(!v) continue;
+    if(b.type==="photo"){
+      if(!photos){ photos=h("div",{className:"gallery"}); out.push(h("section",{},h("h2",{},"Photos"),photos)); }
+      photos.append(img(b.img,{alt:b.label,onclick:e=>zoom(e.target.src)})); continue;
+    }
     if(!GROUPS[b.type]){ out.push(v); continue; }
-    if(!made[b.type]){ made[b.type]=h("div",{className:b.type==="link"?"box logos":"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
+    if(!made[b.type]){ made[b.type]=h("div",{className:{link:"box socials",bank:"box tiles",game:"box tiles"}[b.type]||"box"}); out.push(h("section",{},h("h2",{},GROUPS[b.type]),made[b.type])); }
     made[b.type].append(v);
   }
   return out;
@@ -337,11 +353,11 @@ function blockView(b){
       b.kind==="phone"&&h("div",{className:"tools"},h("a",{className:"btn",href:"tel:"+tel},"Call"),h("a",{className:"btn ghost",href:"sms:"+tel},"Text")),
       b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"));
   }
-  if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener"}, logo(b), h("span",{},b.label||"Link"), b.note&&h("span",{className:"hint"},b.note));
-  if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return fold(b.bank||"Account",
+  if(b.type==="link" && safeUrl(b.url)) return h("a",{href:appLink(b.url),rel:"noopener",title:b.label,"aria-label":b.label||"Link"}, logo(b));
+  if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
     b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&h("p",{},b.note),
     b.qr&&img(b.qr,{className:"qr",alt:"QR code for "+b.bank,onclick:e=>zoom(e.target.src)}));
-  if(b.type==="game" && (b.user||b.number||b.note)) return fold(b.label||"Game",
+  if(b.type==="game" && (b.user||b.number||b.note)) return tile("game",b.label||"Game",
     b.user&&copyRow("Username",b.user), b.number&&copyRow("ID / number",b.number), b.note&&h("p",{},b.note));
   if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return box(h("strong",{},b.label),
     b.role&&h("p",{},b.role), b.year&&h("p",{className:"hint"},b.year), b.note&&h("p",{},b.note),
@@ -377,7 +393,7 @@ function showCard(d){
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Version 3"))
   ].filter(Boolean));
   setMusic(music);
 }
