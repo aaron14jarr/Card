@@ -7,34 +7,51 @@
 <title>My Card</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font:16px/1.45 system-ui,sans-serif;color:var(--text,#fff);background:#111}
-#bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(160deg,var(--c1,#1e1b4b),var(--c2,#0f766e));background-size:cover;background-position:center}
-main{max-width:440px;margin:0 auto;padding:24px 16px 96px}
+html{background:var(--c1,#0b1220)}
+body{margin:0;min-height:100vh;font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text,#f8fafc);-webkit-font-smoothing:antialiased}
+#bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(165deg,var(--c1,#0b1220),var(--c2,#1e293b));background-size:cover;background-position:center}
+main{max-width:460px;margin:0 auto;padding:32px 20px 96px;min-height:100vh;display:flex;flex-direction:column}
 .center{text-align:center}
-.avatar{width:128px;height:128px;border-radius:50%;object-fit:cover;border:3px solid var(--accent,#fbbf24)}
-h1{margin:12px 0 2px;font-size:28px}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;opacity:.8;margin:24px 0 8px}
+.profile{text-align:center;padding:4px 0 8px}
+.avatar{display:inline-grid;place-items:center;width:112px;height:112px;border-radius:50%;object-fit:cover;border:2px solid var(--accent,#d9b26f);padding:3px;font-size:34px;font-weight:600;letter-spacing:.04em}
+h1{margin:14px 0 2px;font-size:25px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+.role{font-weight:500;color:var(--accent,#d9b26f)}
+.bio{max-width:340px;margin:8px auto 0;opacity:.82}
+h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.14em;opacity:.65;margin:28px 2px 8px}
 p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.box{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
-.btn,button{display:inline-block;font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--accent,#fbbf24);color:#111;font-weight:600;text-decoration:none;cursor:pointer}
-a.row{display:block;color:inherit;text-decoration:none;text-align:center;font-weight:600}
-.ghost{background:rgba(255,255,255,.15);color:inherit}
-.danger{background:#dc2626;color:#fff}
-.qr{display:block;width:100%;max-width:260px;margin:10px auto 0;background:#fff;padding:8px;border-radius:10px}
-.num{font:600 18px ui-monospace,monospace;margin:6px 0}
-label{display:block;margin:8px 0;font-size:14px}
-input,textarea,select{width:100%;margin-top:4px;padding:10px;font:16px system-ui;border-radius:8px;border:1px solid #999;background:#fff;color:#111}
-input[type=checkbox]{width:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}
-input[type=color]{height:44px;padding:4px}
-.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px;background:rgba(0,0,0,.75)}
-.thumb{max-width:110px;max-height:110px;display:block;margin:8px 0;border-radius:8px}
+small{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;opacity:.6}
+.box{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px;margin:8px 0;overflow-wrap:anywhere;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.btn,button{display:inline-block;font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;border:1px solid transparent;border-radius:10px;padding:11px 18px;background:var(--accent,#d9b26f);color:#111827;text-decoration:none;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent,#d9b26f);outline-offset:2px}
+.ghost{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16);color:inherit}
+.danger{background:transparent;border-color:#f87171;color:#fca5a5}
+.wide{width:100%;margin-top:16px}
+a.row{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font-weight:600;padding:12px 14px}
+.mono{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--accent,#d9b26f);color:#111827;font-weight:700}
+.go{margin-left:auto;opacity:.5;font-size:20px}
+.qr{display:block;width:100%;max-width:240px;margin:12px auto 0;background:#fff;padding:10px;border-radius:12px}
+.num{font:600 18px ui-monospace,monospace;letter-spacing:.04em;margin:6px 0 10px}
+label{display:block;margin:12px 0;font-size:13px;font-weight:500}
+input,textarea,select{width:100%;margin-top:6px;padding:11px 12px;font-family:inherit;font-size:16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#111827}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:42px;height:24px;margin:0 10px 0 0;padding:0;border:0;border-radius:99px;background:#64748b;vertical-align:middle;cursor:pointer}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+input[type=checkbox]:checked{background:#16a34a}
+input[type=checkbox]:checked::after{left:21px}
+input[type=color]{height:46px;padding:4px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;gap:10px;justify-content:center;padding:12px;background:rgba(2,6,23,.9);border-top:1px solid rgba(255,255,255,.1)}
+.bar button{flex:1;max-width:140px}
+.bar .ghost{color:#fff}
+.thumb{max-width:110px;max-height:110px;display:block;margin:8px 0;border-radius:10px}
 #music{position:fixed;top:12px;right:12px}
-.tabs{display:flex;gap:8px;overflow-x:auto;margin:20px 0 8px;padding-bottom:4px}
-.tabs button{white-space:nowrap}
-iframe{width:100%;border:0;border-radius:12px;display:block}
-.hint{font-size:13px;opacity:.8}
 .banner{background:#b91c1c;color:#fff;border-radius:10px;padding:8px;font-size:14px;margin-bottom:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:20px 0 8px;padding:5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:14px;scrollbar-width:none}
+.tabs button{flex:1 0 auto;white-space:nowrap;padding:9px 14px}
+.tabs .ghost{background:transparent;border-color:transparent}
+footer{margin-top:auto;padding-top:48px;text-align:center}
+footer button{background:transparent;border-color:rgba(255,255,255,.22);color:inherit;opacity:.75;font-weight:500}
+iframe{width:100%;border:0;border-radius:14px;display:block;margin:8px 0}
+.hint{font-size:13px;opacity:.75}
 </style>
 </head>
 <body>
@@ -61,7 +78,7 @@ const MAX_FILE = 5*1024*1024, CHUNK = 700000;
 const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 
 /* ---------- data ---------- */
-const baseTheme = () => ({c1:"#1e1b4b",c2:"#0f766e",text:"#ffffff",accent:"#fbbf24",bgImage:""});
+const baseTheme = () => ({c1:"#0b1220",c2:"#1e293b",text:"#f8fafc",accent:"#d9b26f",bgImage:""});
 const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
 const newBlock = {
   link:()=>({type:"link",label:"Facebook",url:"",show:true}),
@@ -131,6 +148,7 @@ if (DEMO) {
   const V = "https://www.gstatic.com/firebasejs/13.4.0/firebase-";
   const [{initializeApp},A,F] = await Promise.all([import(V+"app.js"),import(V+"auth.js"),import(V+"firestore.js")]);
   const fb = initializeApp(firebaseConfig), auth = A.getAuth(fb), db = F.getFirestore(fb);
+  await A.setPersistence(auth, A.inMemoryPersistence); /* log in again every time the page is opened */
   const pubRef = F.doc(db,"public","card"), privRef = F.doc(db,"private","card");
   const meta = id => F.doc(db,"files",id), part = (id,i) => F.doc(db,"files",id,"parts",String(i));
   store = {
@@ -282,7 +300,7 @@ function blockView(b){
     const href=b.kind==="phone"?"tel:"+b.value.replace(/\s/g,""):b.kind==="email"?"mailto:"+b.value:"";
     return box(h("small",{},b.label), h("p",{}, href?h("a",{href,style:"color:inherit"},b.value):b.value));
   }
-  if(b.type==="link" && safeUrl(b.url)) return h("a",{className:"box row",href:appLink(b.url),rel:"noopener"},b.label||b.url);
+  if(b.type==="link" && safeUrl(b.url)) return h("a",{className:"box row",href:appLink(b.url),rel:"noopener"}, h("span",{className:"mono","aria-hidden":"true"},(b.label||"↗").trim().charAt(0).toUpperCase()), h("span",{},b.label||b.url), h("span",{className:"go","aria-hidden":"true"},"›"));
   if(b.type==="bank") return h("div",{className:"box center"},
     h("strong",{},b.bank), b.holder&&h("p",{},b.holder),
     b.number&&h("div",{}, h("div",{className:"num"},b.number), h("button",{className:"ghost",onclick:e=>copy(b.number,e.target)},"Copy")),
@@ -300,23 +318,24 @@ function blockView(b){
 }
 
 function showCard(d){
-  if(d!==shown){ shown=d; const i=d.pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
-  const page=d.pages[current];
+  const pages=d.pages.filter(p=>p.music||p.blocks.some(x=>blockView(x)));
+  if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
+  const page=pages[current];
   theme(page?.ownTheme?page.theme:d.theme);
   const music=page?.music||d.music, e=embed(music);
+  const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
   app.replaceChildren(...[
     DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
-    h("div",{className:"center"},
-      d.photo&&img(d.photo,{className:"avatar",alt:d.name}),
-      d.name&&h("h1",{},d.name), d.title&&h("p",{},d.title), d.bio&&h("p",{},d.bio),
-      d.vis.save&&h("p",{},h("button",{onclick:()=>saveContact(d)},"Save my contact"))),
-    d.pages.length>1&&h("nav",{className:"tabs"},d.pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
+    h("header",{className:"profile"},
+      d.photo?img(d.photo,{className:"avatar",alt:d.name}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
+      d.name&&h("h1",{},d.name), d.title&&h("p",{className:"role"},d.title), d.bio&&h("p",{className:"bio"},d.bio),
+      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"Save my contact")),
+    pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     e&&player(e),
     ...(page?page.blocks.map(blockView):[]),
-    h("p",{className:"center",style:"margin-top:40px"},
-      h("button",{className:"ghost",onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Owner log in"))
+    h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"))
   ].filter(Boolean));
   setMusic(e?"":music);
 }
@@ -331,7 +350,7 @@ function showLogin(message=""){
   editing=true;
   const msg=h("p",{role:"alert"},message);
   app.replaceChildren(h("div",{className:"box center"},
-    h("h1",{},"Owner log in"), DEMO&&h("p",{},"Demo: no real Google account is used yet."), msg,
+    h("h1",{},"Creator log in"), DEMO&&h("p",{},"Demo: no real Google account is used yet."), msg,
     h("div",{className:"tools",style:"justify-content:center"},
       h("button",{onclick:async()=>{
         msg.textContent="Opening Google…";
@@ -449,7 +468,7 @@ async function openEditor(keepDraft){
     app.textContent="Loading your details…";
     try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; }
     catch(e){
-      if(e.code==="permission-denied"){ await store.logout(); loggedIn=false; return showLogin("That Google account is not the owner of this card."); }
+      if(e.code==="permission-denied"){ await store.logout(); loggedIn=false; return showLogin("Access denied. Only the owner of this card can edit it."); }
       editing=false; alert("Could not load your details ("+(e.code||e.message)+"). Check your internet."); return showCard(pub); }
   }
   renderEditor();
@@ -464,7 +483,8 @@ function renderEditor(){
   const adder=h("select",{onchange:e=>{ p.blocks.push(newBlock[e.target.value]()); renderEditor(); }},
     h("option",{value:""},"+ Add something to this page…"), Object.entries(typeNames).map(([v,n])=>h("option",{value:v},n)));
   app.replaceChildren(...[
-    h("h1",{},"Edit my card"),
+    h("h1",{},"Creator dashboard"),
+    h("p",{className:"hint"},"Green switch = visible to people who tap your card. Tap Publish to apply your changes."),
     h("h2",{},"Profile (shown on every page)"),
     h("div",{className:"box"}, picture(d,"photo","Profile picture",600,.85), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"),
@@ -482,13 +502,13 @@ function renderEditor(){
         h("button",{className:"ghost",onclick:()=>{ if(move(d.pages,tab,1)){tab++;renderEditor();} }},"Move →"),
         h("button",{className:"danger",onclick:()=>{ if(confirm("Delete the "+p.name+" page and everything on it?")){d.pages.splice(tab,1);renderEditor();} }},"Delete page"))),
     ...(p?[...p.blocks.map(blockEditor),h("label",{},adder)]:[]),
-    h("h2",{},"Main background"), h("div",{className:"box"},...themeFields(d.theme)),
+    h("h2",{},"Main background"), h("div",{className:"box"},...themeFields(d.theme),
+      h("button",{className:"ghost",onclick:()=>{d.theme=baseTheme();renderEditor();}},"Reset to professional colors")),
     h("h2",{},"Main music"), h("div",{className:"box"},...musicFields(d)),
-    h("p",{},h("button",{className:"ghost",onclick:async()=>{ discard(); await store.logout(); loggedIn=false; editing=false; draft=null; showCard(pub); }},"Log out")),
     h("div",{className:"bar"},
       h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
       h("button",{onclick:save},"Publish"),
-      h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ if(confirm("Close? Unpublished changes are lost.")){discard();editing=false;draft=null;showCard(pub);} }},"Close"))
+      h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); editing=false; draft=null; await store.logout(); loggedIn=false; showCard(pub); scrollTo(0,0); } }},"Log out"))
   ].filter(Boolean));
   scrollTo(0,y);
 }
