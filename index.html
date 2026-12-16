@@ -79,6 +79,9 @@ summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px
 #music img{width:44px;height:44px;border-radius:8px;object-fit:cover}#music .ctl span{min-width:0;flex:1;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#music button{padding:8px 10px}
 .viewer.crop{align-items:center;justify-content:center;gap:12px;padding:16px}.crop canvas{width:min(86vw,360px);aspect-ratio:1;border-radius:50%;touch-action:none;cursor:move;background:#222}.crop input{max-width:360px}
 .soc details[open] summary::after,.pair details[open] summary::after,.tiles details[open] summary::after{content:none}
+.shots{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.shot{display:block;width:100%;padding:0;text-align:left;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden}
+.shot img{width:100%;aspect-ratio:4/3;object-fit:contain;display:block;background:rgba(0,0,0,.25)}.shot span{display:block;padding:8px 10px;font-weight:600;font-size:13px}
 </style>
 </head>
 <body>
@@ -121,10 +124,11 @@ const newBlock = {
   media:()=>({type:"media",label:"",url:"",show:true}),
   photo:()=>({type:"photo",label:"",img:"",show:true}),
   text:()=>({type:"text",label:"",value:"",show:true}),
-  heading:()=>({type:"heading",label:"New section",show:true})
+  heading:()=>({type:"heading",label:"New section",show:true}),
+  showcase:()=>({type:"showcase",label:"",cover:"",note:"",imgs:[],files:[],show:true})
 };
 const typeNames = {emergency:"Emergency contact",hobbies:"Hobbies and interests",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
-  file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title"};
+  file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title",showcase:"Products or portfolio item"};
 
 const defaults = () => ({
   name:"Your Name", phone:"", email:"", title:"Your title or school", bio:"A short intro about you.", photo:"",
@@ -400,8 +404,8 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files"};
-const BOX={emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles"};
+const GROUPS={emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
+const BOX={emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles",showcase:"shots"};
 function arranged(blocks){
   const out=[], made={}, pics=[]; let slot;
   for(const b of blocks){
@@ -436,6 +440,16 @@ function wholeGallery(pics){
   document.body.append(z);
 }
 
+/* tap a product or project: swipe its photos, read details, download files */
+function detail(b){
+  const pics=b.imgs?.length?b.imgs:[b.cover].filter(Boolean); let at=0;
+  const count=h("span",{}), slides=h("div",{className:"slides"},pics.map(r=>h("div",{},img(r,{alt:""}))));
+  const show=()=>count.textContent=pics.length>1?(at+1)+" / "+pics.length+" · swipe":"";
+  const z=h("div",{className:"viewer"},slides,h("div",{style:"padding:12px;max-height:42vh;overflow:auto"},h("strong",{},b.label||""),b.note&&h("p",{},b.note),
+    ...(b.files||[]).map(f=>h("p",{},h("button",{className:"ghost",onclick:e=>download(f.ref,f.name,e.target)},"Download "+f.name))),
+    h("div",{className:"tools"},count,h("button",{onclick:()=>z.remove()},"Close"))));
+  document.body.append(z); show(); slides.onscroll=()=>{ at=Math.round(slides.scrollLeft/slides.clientWidth); show(); };
+}
 function blockView(b){
   const box=(...k)=>h("div",{className:"box"},...k);
   if(b.type==="heading") return h("h2",{},b.label);
@@ -469,7 +483,10 @@ function blockView(b){
   if(b.type==="stats" && (b.height||b.weight||b.blood||b.note)) return box(h("small",{},"Physical stats"),
     h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&copyRow("Description",b.note));
   if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
-    b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)));
+    b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)),
+    b.imgs?.length&&h("div",{className:"gallery"},b.imgs.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(b.imgs,i)}))));
+  if(b.type==="showcase" && (b.cover||b.imgs?.length||b.label||b.note)) return h("button",{className:"shot",onclick:()=>detail(b)},
+    b.cover?img(b.cover,{alt:b.label||"Item"}):h("div",{className:"mono",style:"width:100%;height:90px;border-radius:0"},"🛍️"),h("span",{},b.label||"Item"));
   if(b.type==="gallery" && b.imgs?.length) return true;
   if(b.type==="photo" && b.img) return true;
   if(b.type==="file" && (b.file||safeUrl(b.url))) return row(emoji("📄"), b.label||b.name||"File",
@@ -502,7 +519,7 @@ function showCard(d){
     song(),
     ...(page?arranged(page.blocks):[]),
     h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 9"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 10"))
   ].filter(Boolean));
 }
 
@@ -676,9 +693,14 @@ function blockEditor(b,i,arr){
     field(b,"url","Or a file link (Google Drive etc.) for big files","url")];
   if(b.type==="media") f=[field(b,"label","Title (optional)"),mediaField(b,"url","TikTok, YouTube or Spotify link")];
   if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"rank","Rank"),field(b,"role","Role or main hero"),field(b,"note","Description","area")];
-  const lv=h("select",{onchange:e=>b.level=e.target.value},["","High School","College","Master’s","Doctorate","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
-  if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area")];
+  const lv=h("select",{onchange:e=>b.level=e.target.value},["","High School","College","Master’s","Doctorate","Immersion","OJT","Extra work or experience","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
+  if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area"),(b.imgs=b.imgs||[],galleryEditor(b))];
   if(b.type==="emergency") f=[field(b,"name","Contact person"),field(b,"relation","Relationship"),field(b,"phone","Phone number","tel"),field(b,"note","Medical notes or allergies","area")];
+  if(b.type==="showcase"){ b.imgs=b.imgs||[]; b.files=b.files||[];
+    f=[field(b,"label","Name (e.g. Small keychains, a property, a project)"),picture(b,"cover","Cover picture (e.g. your price list or main photo)",1400,.85),
+      field(b,"note","Description, prices or details","area"),galleryEditor(b),
+      chooser("Attach a file (floor plan, PDF… up to 5 MB)",".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*",async x=>{ b.files.push({ref:await sized(x),name:x.name}); }),
+      ...b.files.map((x,k)=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"danger",onclick:()=>{b.files.splice(k,1);renderEditor();}},"Remove")))]; }
   if(b.type==="hobbies") f=[field(b,"value","Separate with commas","area")];
   if(b.type==="stats") f=[field(b,"height","Height"),field(b,"weight","Weight"),field(b,"blood","Blood type"),field(b,"note","Other notes","area")];
   if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
@@ -695,7 +717,8 @@ function sec(key,icon,title,desc,badge,...kids){
     h("summary",{},icon&&h("span",{},icon),h("div",{className:"info"},title,desc&&h("span",{},desc)),h("span",{className:"badge"},badge)),h("div",{},...kids));
 }
 const SECTIONS=[["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
-  ["Games","🎮","Game names and IDs",["game"]],["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
+  ["Games","🎮","Game names and IDs",["game"]],["Products and portfolio","🛍️","Costing, products, projects, properties",["showcase"]],
+  ["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
   ["Emergency contact","🚨","Who to call",["emergency"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
   ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
 const PLATFORMS=[["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
@@ -716,7 +739,7 @@ function pageSections(p){
     const button=(text,fn)=>h("button",{className:"add",onclick:fn},"+ Add "+text);
     return sec(title,icon,title,desc,items.length||"None", ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
-        :types.filter(t=>t!=="photo").map(t=>button({emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+        :types.filter(t=>t!=="photo").map(t=>button({emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
   });
 }
 
@@ -743,8 +766,10 @@ function guardSection(){
   if(!g) return head("…",h("p",{},"Loading…"));
   if(g.error) return head("!",h("p",{},"Could not load ("+g.error+"). Publish the new Firestore rules, then tap Refresh."),h("button",{onclick:loadGuard},"Refresh"));
   const isBlocked=id=>g.blocked.some(x=>x.id===id);
-  const rowOf=(id,device,line)=>h("div",{className:"copy"},h("div",{},h("p",{},device+(id===myDevice?" (this phone)":"")),h("small",{},line+" · ID "+id.slice(0,4))),
-    id!==myDevice&&h("button",{className:isBlocked(id)?"ghost":"danger",onclick:act(()=>store.setBlock(id,device,!isBlocked(id)))},isBlocked(id)?"Unblock":"Block"));
+  const names=draft.deviceNames=draft.deviceNames||{};
+  const rowOf=(id,device,line)=>h("div",{className:"copy"},h("div",{},h("p",{},(names[id]?names[id]+" · ":"")+device+(id===myDevice?" (this phone)":"")),h("small",{},line+" · ID "+id.slice(0,4))),
+    h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[id]||""); if(n!==null){ names[id]=n.trim(); renderEditor(); } }},"Name"),
+    id!==myDevice&&h("button",{className:isBlocked(id)?"ghost":"danger",onclick:act(()=>store.setBlock(id,device,!isBlocked(id)))},isBlocked(id)?"Unblock":"Block")));
   return head(g.locked?"Locked":"Open",
     h("p",{},g.locked?"Your card is LOCKED. Nobody can open it.":"Your card is open to anyone with the link."),
     h("button",{className:"wide",onclick:act(()=>store.setLock(!g.locked))},g.locked?"🔓 Unlock my card":"🔒 Lock my card"),
