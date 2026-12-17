@@ -119,7 +119,7 @@ const firebaseConfig = {
 const DEMO = firebaseConfig.apiKey.startsWith("PASTE");
 const app = document.getElementById("app");
 const audio = document.getElementById("audio");
-const MAX_FILE = 3*1024*1024, CHUNK = 700000, MAX_ITEMS = 40; /* MAX_ITEMS = pictures + files per card; MAX_FILE in bytes */
+const MAX_FILE = 5*1024*1024, CHUNK = 700000, MAX_ITEMS = 100; /* MAX_ITEMS = pictures + files per card; MAX_FILE in bytes */
 const FREE = {storage:1073741824, reads:50000, writes:20000, egressDay:340*1024*1024}; /* Firebase free plan (Spark) */
 const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 
@@ -208,6 +208,7 @@ if (DEMO) {
     putAsset:(id,data)=>set(id,data),
     getAsset:id=>get(id),
     usage:async()=>[],
+    visitsSince:async t=>((await get("visits"))||[]).filter(v=>v.at>=t).length,
     delAsset:id=>run("readwrite",s=>s.delete(id))
   };
 } else {
@@ -249,6 +250,7 @@ if (DEMO) {
       const parts=await Promise.all(Array.from({length:m.data().n},(_,i)=>F.getDoc(part(id,i))));
       return parts.map(p=>p.data().d).join("");
     },
+    async visitsSince(t){ const c=await F.getCountFromServer(F.query(F.collection(db,"visits"),F.where("at",">=",new Date(t)))); return c.data().count; },
     async usage(){ const q=await F.getDocs(F.collection(db,"files")); return q.docs.map(d=>({id:"a:"+d.id,n:d.data().n||1,size:d.data().size||(d.data().n||1)*CHUNK})); },
     async delAsset(id){
       const m=await F.getDoc(meta(id)); if(!m.exists()) return;
@@ -586,7 +588,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 17"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 18"))
   ].filter(Boolean));
 }
 
@@ -649,7 +651,7 @@ function picture(obj,key,label,max,q){
     obj[key]&&h("button",{className:"danger",onclick:()=>{obj[key]="";renderEditor();}},"Remove picture"));
 }
 async function sized(f){
-  if(f.size>MAX_FILE) throw new Error("File is over 3 MB. Compress it, or paste a Google Drive link instead.");
+  if(f.size>MAX_FILE) throw new Error("File is over 5 MB. Compress it, or paste a Google Drive link instead.");
   return upload(await readFile(f));
 }
 
@@ -877,12 +879,12 @@ async function checkUsage(){
     const total=list.reduce((a,x)=>a+x.size,0), mine=[...refsIn(draft)], pub=publicCopy(draft), pubRefs=[...refsIn(pub)];
     const pubBytes=JSON.stringify(pub).length+pubRefs.reduce((a,r)=>a+(by.get(r)?.size||0),0);
     const reads=3+pubRefs.reduce((a,r)=>a+1+(by.get(r)?.n||1),0);
-    const perDay=Math.max(0,Math.floor(Math.min(FREE.reads/reads, FREE.egressDay/pubBytes, FREE.writes)));
-    usage={total,items:mine.length,mineBytes:mine.reduce((a,r)=>a+(by.get(r)?.size||0),0),pubBytes,reads,perDay};
+    const visits=await store.visitsSince(nextReset()-864e5);
+    usage={total,mineBytes:mine.reduce((a,r)=>a+(by.get(r)?.size||0),0),pubBytes,reads,visits};
   } catch(e){ usage={error:e.code||e.message}; }
   renderEditor();
 }
-const mb=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const mb=b=>b>=1073741824?(b/1073741824).toFixed(1)+" GB":b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
 const bar=(v,max)=>h("div",{style:"height:10px;border-radius:99px;background:rgba(128,128,128,.3);overflow:hidden;margin:4px 0 10px"},h("div",{style:`height:100%;width:${Math.min(100,v/max*100)}%;background:${v/max>.8?"#ef4444":"var(--accent,#d9b26f)"}`}));
 function nextReset(){ /* Firebase's daily free limits reset at midnight Pacific time */
   const now=Date.now(), p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(now).map(x=>[x.type,x.value]));
@@ -890,19 +892,25 @@ function nextReset(){ /* Firebase's daily free limits reset at midnight Pacific 
 }
 function resetText(){
   const t=nextReset(), left=t-Date.now();
-  return "Daily limits (reads, writes, deletes) reset at about "+new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+" your time, in "+Math.floor(left/36e5)+"h "+Math.floor(left%36e5/6e4)+"m. Data transfer is counted per month.";
+  return "Daily limits restart at about "+new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+" your time, in "+Math.floor(left/36e5)+"h "+Math.floor(left%36e5/6e4)+"m.";
 }
 setInterval(()=>{ const e=document.getElementById("resetline"); if(e) e.textContent=resetText(); },30000);
 function usageSection(){
-  const u=usage, n=refsIn(draft).size;
-  const kids=[h("p",{className:"hint"},"Pictures and files on this card: "+n+" of "+MAX_ITEMS+" (each file up to "+mb(MAX_FILE)+")."), bar(n,MAX_ITEMS), h("p",{className:"hint",id:"resetline"},resetText()), h("p",{className:"hint"},h("a",{href:"https://console.firebase.google.com/project/_/firestore/usage",target:"_blank",rel:"noopener"},"Open exact usage in Firebase ↗"))];
+  const u=usage, n=refsIn(draft).size, num=x=>Math.round(x).toLocaleString();
+  const line=(label,v,max,fmt=num)=>[h("p",{className:"hint"},label+": "+fmt(v)+" of "+fmt(max)),bar(v,max)];
+  const kids=[...line("Pictures and files on this card",n,MAX_ITEMS), h("p",{className:"hint"},"Each file up to "+mb(MAX_FILE)+".")];
+  if(u&&u!=="loading"&&!u.error){
+    kids.push(h("h2",{},"Today (about)"),
+      ...line("Reads",u.visits*u.reads,FREE.reads), ...line("Writes",u.visits,FREE.writes), ...line("Data sent",u.visits*u.pubBytes,FREE.egressDay,mb),
+      h("h2",{},"Storage"), ...line("Used",u.total,FREE.storage,mb), h("p",{className:"hint"},"Left: "+mb(Math.max(0,FREE.storage-u.total))+" (this card: "+mb(u.mineBytes)+")."),
+      h("p",{className:"hint"},u.visits+(u.visits===1?" visit":" visits")+" since the last restart. Today's numbers are estimates from your visit count and don't include your own editing. Data is really limited to 10 GB a month (about 340 MB a day). Exact numbers are in Firebase."));
+  }
+  kids.push(h("p",{className:"hint",id:"resetline"},resetText()));
   if(u==="loading") kids.push(h("p",{className:"hint"},"Checking…"));
-  else if(u?.error) kids.push(h("p",{className:"hint"},"Could not check: "+u.error));
-  else if(u){ kids.push(
-    h("p",{className:"hint"},"Whole project storage: "+mb(u.total)+" of 1 GB free (this card: "+mb(u.mineBytes)+")."), bar(u.total,FREE.storage),
-    h("p",{className:"hint"},"A full visit loads at most "+mb(u.pubBytes)+" and about "+u.reads+" reads. The free plan allows 50,000 reads, 20,000 writes and about 340 MB of data per day, so roughly "+u.perDay.toLocaleString()+" full visits a day. This is an estimate: most visitors open only part of the card, and the exact daily use is in Firebase → Usage.")); }
-  kids.push(h("button",{className:"ghost wide",onclick:checkUsage},u&&u!=="loading"?"Check again":"Check storage and daily use"));
-  return sec("usage","📊","Storage and daily use","How much of the free plan this card uses",n+"/"+MAX_ITEMS,...kids);
+  else if(u?.error) kids.push(h("p",{className:"hint"},"Could not check: "+u.error+(/permission/i.test(u.error)?". Add the files list rule or the visits read rule in Firestore."+"":"")));
+  kids.push(h("button",{className:"ghost wide",onclick:checkUsage},u&&u!=="loading"&&!u.error?"Check again":"Check storage and daily use"),
+    h("p",{className:"hint"},h("a",{href:"https://console.firebase.google.com/project/_/firestore/usage",target:"_blank",rel:"noopener"},"Open exact usage in Firebase ↗")));
+  return sec("usage","📊","Storage and daily use","Reads, writes, storage and restart time",n+"/"+MAX_ITEMS,...kids);
 }
 let VR={range:"week",view:"time",page:"",data:null,busy:false,err:""};
 async function loadVisits(){ VR.busy=true; VR.err=""; renderEditor(); try{ const g=await store.loadGate(true); VR.data=g.visits; guard=g; }catch(e){ VR.err=e.code||e.message; } VR.busy=false; renderEditor(); }
