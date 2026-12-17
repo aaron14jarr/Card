@@ -119,7 +119,8 @@ const firebaseConfig = {
 const DEMO = firebaseConfig.apiKey.startsWith("PASTE");
 const app = document.getElementById("app");
 const audio = document.getElementById("audio");
-const MAX_FILE = 5*1024*1024, CHUNK = 700000;
+const MAX_FILE = 3*1024*1024, CHUNK = 700000, MAX_ITEMS = 40; /* MAX_ITEMS = pictures + files per card; MAX_FILE in bytes */
+const FREE = {storage:1073741824, reads:50000, writes:20000, egressDay:340*1024*1024}; /* Firebase free plan (Spark) */
 const uid = () => crypto.randomUUID().replace(/-/g,"").slice(0,20);
 
 /* ---------- data ---------- */
@@ -132,6 +133,7 @@ const newBlock = {
   biz:()=>({type:"biz",hours:"",area:"",services:"",skills:"",show:true}),
   emergency:()=>({type:"emergency",name:"",relation:"",phone:"",note:"",show:true}),
   hobbies:()=>({type:"hobbies",value:"",show:true}),
+  skills:()=>({type:"skills",value:"",show:true}),
   stats:()=>({type:"stats",height:"",weight:"",blood:"",note:"",show:true}),
   link:()=>({type:"link",label:"Facebook",url:"",note:"",show:true}),
   game:()=>({type:"game",label:"",user:"",number:"",note:"",show:true}),
@@ -146,7 +148,7 @@ const newBlock = {
   heading:()=>({type:"heading",label:"New section",show:true}),
   showcase:()=>({type:"showcase",label:"",cover:"",note:"",imgs:[],files:[],show:true})
 };
-const typeNames = {subject:"School subject",about:"About me",biz:"Work and business info",emergency:"Emergency contact",hobbies:"Hobbies and interests",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
+const typeNames = {subject:"School subject",about:"About me",biz:"Work and business info",emergency:"Emergency contact",hobbies:"Hobbies and interests",skills:"Skills, tools and languages",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
   file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title",showcase:"Products or portfolio item"};
 
 const defaults = () => ({
@@ -174,7 +176,7 @@ function publicCopy(d){
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
     inquire:d.inquire||"", phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
-    vis:{...v}, theme:{...d.theme}, music:d.music,
+    vis:{...v}, theme:{...d.theme}, music:d.music, rev:d.rev||0,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
         ?{...b,number:b.showNumber?b.number:"",qr:b.showQr?b.qr:""}:{...b})}))
@@ -205,6 +207,7 @@ if (DEMO) {
     async save(priv,pubNew){ await set("priv",structuredClone(priv)); await set("pub",pubNew); cb(pubNew); },
     putAsset:(id,data)=>set(id,data),
     getAsset:id=>get(id),
+    usage:async()=>[],
     delAsset:id=>run("readwrite",s=>s.delete(id))
   };
 } else {
@@ -223,10 +226,11 @@ if (DEMO) {
     },
     setLock:v=>F.setDoc(statusRef,{locked:v}),
     logVisit:v=>F.addDoc(F.collection(db,"visits"),{...v,at:F.serverTimestamp()}),
-    async loadGate(){
+    async loadGate(withVisits){
       const ms=t=>t&&t.toMillis?t.toMillis():0;
       const [st,v,bl]=await Promise.all([F.getDocFromServer(statusRef),
-        F.getDocs(F.query(F.collection(db,"visits"),F.orderBy("at","desc"),F.limit(100))), F.getDocs(F.collection(db,"blocked"))]);
+        (withVisits?F.getDocs(F.query(F.collection(db,"visits"),F.orderBy("at","desc"),F.limit(500))):Promise.resolve({docs:[]})), F.getDocs(F.collection(db,"blocked"))]);
+      v.docs.filter(x=>ms(x.data().at)&&ms(x.data().at)<Date.now()-60*864e5).slice(0,100).forEach(x=>F.deleteDoc(x.ref).catch(()=>{}));
       return {locked:st.exists()&&!!st.data().locked, visits:v.docs.map(x=>({...x.data(),at:ms(x.data().at)})), blocked:bl.docs.map(x=>({id:x.id,...x.data()}))};
     },
     setBlock:(id,device,on)=>on?F.setDoc(F.doc(db,"blocked",id),{device,at:Date.now()}):F.deleteDoc(F.doc(db,"blocked",id)),
@@ -238,13 +242,14 @@ if (DEMO) {
     async putAsset(id,data){
       const n=Math.ceil(data.length/CHUNK);
       for(let i=0;i<n;i++) await F.setDoc(part(id,i),{d:data.slice(i*CHUNK,(i+1)*CHUNK)});
-      await F.setDoc(meta(id),{n});
+      await F.setDoc(meta(id),{n,size:data.length});
     },
     async getAsset(id){
       const m=await F.getDoc(meta(id)); if(!m.exists()) throw new Error("File not found");
       const parts=await Promise.all(Array.from({length:m.data().n},(_,i)=>F.getDoc(part(id,i))));
       return parts.map(p=>p.data().d).join("");
     },
+    async usage(){ const q=await F.getDocs(F.collection(db,"files")); return q.docs.map(d=>({id:"a:"+d.id,n:d.data().n||1,size:d.data().size||(d.data().n||1)*CHUNK})); },
     async delAsset(id){
       const m=await F.getDoc(meta(id)); if(!m.exists()) return;
       for(let i=0;i<m.data().n;i++) await F.deleteDoc(part(id,i));
@@ -266,6 +271,7 @@ function source(ref){
 let fresh=new Set(), savedRefs=new Set(), busy=0;
 const refsIn = d => new Set([...JSON.stringify(d).matchAll(/"a:([0-9a-f]{20})"/g)].map(m=>"a:"+m[1]));
 async function upload(data){
+  if(typeof draft!=="undefined" && draft && refsIn(draft).size>=MAX_ITEMS) throw new Error("Limit reached: "+MAX_ITEMS+" pictures and files in total. Remove one first.");
   const id=uid(), ref="a:"+id; busy++;
   try { await store.putAsset(id,data); } finally { busy--; }
   cache.set(ref,Promise.resolve(data)); fresh.add(ref); return ref;
@@ -499,14 +505,14 @@ function blockView(b){
   if(b.type==="contact" && b.value){
     const tel=b.value.replace(/\s/g,""), mail=b.value.split("@")[1];
     const net=b.net||(b.label||"").match(/smart|globe|tnt|dito|sun|\btm\b/i)?.[0].toLowerCase();
-    const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":BRANDS[{sun:"suncellular",tm:"touchmobile"}[net]||net];
+    const site=b.kind==="email"?(mail==="gmail.com"?"mail.google.com":mail):b.kind==="address"?"maps.google.com":null;
     return h("details",{name:"contact"},h("summary",{},site?logo({label:b.label,url:site}):emoji("📱"),h("span",{},b.value)),h("div",{},
       b.label&&h("small",{},b.label), copyRow(net?net.toUpperCase():"",b.value), b.note&&copyRow("Description",b.note),
       h("div",{className:"tools"},b.kind==="phone"&&h("a",{className:"btn",href:"tel:"+tel},"Call"),b.kind==="phone"&&h("a",{className:"btn ghost",href:"sms:"+tel},"Text"),
         b.kind==="email"&&h("a",{className:"btn",href:"mailto:"+b.value},"Send email"))));
   }
   if(b.type==="link" && (safeUrl(b.url)||b.user||b.qr||b.note)){
-    const name=b.label||"Link", site=b.site||(!b.url&&PLATFORMS.find(x=>x[0].toLowerCase()===name.toLowerCase())?.[1]);
+    const name=b.label||"Link", site=b.site||(!b.url&&[...PLATFORMS,...EXTRA_SITES].find(x=>x[0].toLowerCase()===name.toLowerCase())?.[1]);
     const go=safeUrl(b.url)?appLink(b.url):chatLink(name,b.user), attrs={title:name,"aria-label":name}, icon=logo({...b,site});
     if(go && !b.qr && !b.note) return h("a",{href:go,rel:"noopener",...attrs},icon);
     return h("details",{name:"social"},h("summary",attrs,icon),h("div",{},h("strong",{},name),
@@ -521,7 +527,7 @@ function blockView(b){
   if(b.type==="emergency" && (b.name||b.phone)) return h("details",{name:"emergency"},h("summary",{},emoji("🚨"),h("span",{},b.name||b.phone)),h("div",{},
     b.relation&&h("small",{},b.relation), b.phone&&copyRow("Number",b.phone), b.note&&copyRow("Medical notes",b.note),
     b.phone&&h("a",{className:"btn",href:"tel:"+b.phone.replace(/\s/g,"")},"Call")));
-  if(b.type==="hobbies" && b.value) return box(h("small",{},"Hobbies and interests"), h("div",{className:"chips"},b.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(x=>h("i",{},x))));
+  if((b.type==="hobbies"||b.type==="skills") && b.value) return box(h("small",{},b.type==="skills"?"Skills, tools and languages":"Hobbies and interests"), h("div",{className:"chips"},b.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(x=>h("i",{},x))));
   if(b.type==="stats" && (b.height||b.weight||b.blood||b.note)) return box(h("small",{},"Physical stats"),
     h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&copyRow("Description",b.note));
   if(b.type==="subject" && b.label){
@@ -533,7 +539,7 @@ function blockView(b){
   const facts=(title,list)=>list.some(x=>x[1])&&box(h("small",{},title),h("div",{className:"chips"},list.filter(x=>x[1]).map(x=>h("i",{},x[0]+": "+x[1]))));
   if(b.type==="about") return facts("About me",[["Age",b.birthday&&String(age(b.birthday))],["Birthday",b.birthday&&new Date(b.birthday+"T00:00").toLocaleDateString([],{dateStyle:"long"})],["Sex",b.sex],["Religion",b.religion],["Preferences",b.preferences],["Position",b.position]])||null;
   if(b.type==="biz") return facts("Work and business",[["What I can do",b.skills],["Services",b.services],["Hours",b.hours],["Area",b.area]])||null;
-  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return mini(card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
+  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return mini(card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year?(b.year+(b.current?" – Present":"")):(b.current?"Present":"")],
     b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)),
     b.imgs?.length>0&&h("div",{className:"gallery"},b.imgs.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(b.imgs,i)})))));
   if(b.type==="showcase" && (b.cover||b.imgs?.length||b.label||b.note)) return h("button",{className:"shot",onclick:()=>detail(b,curShowcases,Math.max(0,curShowcases.indexOf(b)))},
@@ -573,14 +579,14 @@ function showCard(d){
     DEMO&&h("div",{className:"banner"},"Demo mode: changes stay on this device only. Add your Firebase config to go live."),
     h("header",{className:"profile"},
       d.photo?img(d.photo,{className:"avatar",alt:d.name,onclick:()=>viewer([d.photoFull||d.photo],0)}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
-      d.name&&h("h1",{},d.name), d.title&&h("p",{className:"role"},d.title), d.bio&&h("p",{className:"bio"},d.bio),
+      d.name&&h("h1",{},d.name), d.vis.title&&(page?.headline||d.title)&&h("p",{className:"role"},page?.headline||d.title), d.vis.bio&&(page?.bio||d.bio)&&h("p",{className:"bio"},page?.bio||d.bio),
       d.vis.save&&h("button",{className:"save",onclick:()=>saveContact(d)},"👤 Save contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
-    ...(page?arranged(ordered(page)):[]),
+    ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits and approximate city are logged · Version 14"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 16"))
   ].filter(Boolean));
 }
 
@@ -643,7 +649,7 @@ function picture(obj,key,label,max,q){
     obj[key]&&h("button",{className:"danger",onclick:()=>{obj[key]="";renderEditor();}},"Remove picture"));
 }
 async function sized(f){
-  if(f.size>MAX_FILE) throw new Error("File is over 5 MB. Compress it, or paste a Google Drive link instead.");
+  if(f.size>MAX_FILE) throw new Error("File is over 3 MB. Compress it, or paste a Google Drive link instead.");
   return upload(await readFile(f));
 }
 
@@ -671,7 +677,8 @@ const move=(arr,i,n)=>{ const j=i+n; if(j<0||j>=arr.length) return false; [arr[i
 
 /* Keeps the original picture data, but removes location and camera details from JPEGs */
 async function cleanPhoto(f){
-  if(f.size>2*MAX_FILE) throw new Error("Photo is over 10 MB.");
+  if(f.size>10*1048576) throw new Error("Photo is over 10 MB.");
+  if(f.size>1.2*1048576) return upload(await shrink(f,2000,.85)); /* big photos are shrunk to save space */
   if(f.type!=="image/jpeg") return upload(await readFile(f));
   const a=new Uint8Array(await f.arrayBuffer()), v=new DataView(a.buffer), keep=[]; let p=2, turn=1;
   while(p+4<a.length && a[p]===255 && a[p+1]!==218){
@@ -740,7 +747,7 @@ function blockEditor(b,i,arr){
   if(b.type==="link") f=[field(b,"label","Name (Facebook, Instagram, my shop…)"),field(b,"url","Profile or page link (optional)"),field(b,"user","Username or number"),picture(b,"qr","QR screenshot (optional)",900,.92),field(b,"note","Short description","area")];
   if(b.type==="contact"){
     const s=h("select",{onchange:e=>b.kind=e.target.value},["phone","email","address"].map(t=>h("option",{value:t},t))); s.value=b.kind;
-    const n=h("select",{onchange:e=>b.net=e.target.value},[["","Network logo: choose"],["smart","Smart"],["globe","Globe"],["tnt","TNT"],["tm","TM"],["dito","DITO"],["sun","Sun"]].map(([v,t])=>h("option",{value:v},t))); n.value=b.net||"";
+    const n=h("select",{onchange:e=>b.net=e.target.value},[["","Network label (optional)"],["smart","Smart"],["globe","Globe"],["tnt","TNT"],["tm","TM"],["dito","DITO"],["sun","Sun"]].map(([v,t])=>h("option",{value:v},t))); n.value=b.net||"";
     f=[field(b,"label","Label"),h("label",{},"Type",s),h("label",{},"Network (for phone numbers)",n),field(b,"value","Number / email / address"),field(b,"note","Description (whose number, best time to call…)","area")];
   }
   if(b.type==="bank") f=[field(b,"bank","Bank or e-wallet"), field(b,"holder","Account name"),
@@ -754,8 +761,8 @@ function blockEditor(b,i,arr){
     field(b,"url","Or a file link (Google Drive etc.) for big files","url")];
   if(b.type==="media") f=[field(b,"label","Title (optional)"),mediaField(b,"url","TikTok, YouTube or Spotify link")];
   if(b.type==="game") f=[field(b,"label","Game"),field(b,"user","Username"),field(b,"number","ID / number"),field(b,"rank","Rank"),field(b,"role","Role or main hero"),field(b,"note","Description","area")];
-  const lv=h("select",{onchange:e=>b.level=e.target.value},["","High School","College","Master’s","Doctorate","Immersion","OJT","Extra work or experience","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
-  if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area"),(b.imgs=b.imgs||[],galleryEditor(b))];
+  const lv=h("select",{onchange:e=>b.level=e.target.value},["","Elementary","Junior High School","Senior High School","Vocational / TESDA","College","Master’s","Doctorate","1st semester","2nd semester","Midyear / Summer","Intersession","Trimester","Certification","Training / seminar","Currently studying","Graduated","Immersion","OJT","Extra work or experience","Work","Business"].map(v=>h("option",{value:v},v||"Choose a level"))); lv.value=b.level||"";
+  if(b.type==="info") f=[h("label",{},"Level",lv),field(b,"label","School, company or business"),field(b,"year","Year or dates (e.g. 2021 – 2025, or issued 2024)"),toggle(b,"current","Still here (shows Present)"),field(b,"role","Program or position"),field(b,"note","Description","area"),field(b,"awards","Achievements (one per line)","area"),(b.imgs=b.imgs||[],galleryEditor(b))];
   if(b.type==="emergency") f=[field(b,"name","Contact person"),field(b,"relation","Relationship"),field(b,"phone","Phone number","tel"),field(b,"note","Medical notes or allergies","area")];
   if(b.type==="showcase"){ b.imgs=b.imgs||[]; b.files=b.files||[];
     f=[field(b,"label","Name (e.g. Small keychains, a property, a project)"),picture(b,"cover","Cover picture (e.g. your price list or main photo)",1400,.85),
@@ -771,7 +778,7 @@ function blockEditor(b,i,arr){
         ...o.files.map((x,j)=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"danger",onclick:()=>{o.files.splice(j,1);renderEditor();}},"Remove"))),
         h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this folder?")){b.folders.splice(k,1);renderEditor();} }},"Delete folder"))),
       h("button",{className:"add",onclick:()=>{ const o={name:"",files:[]}; b.folders.push(o); opened.add(o); renderEditor(); }},"+ Add a folder")]; }
-  if(b.type==="hobbies") f=[field(b,"value","Separate with commas","area")];
+  if(b.type==="hobbies"||b.type==="skills") f=[field(b,"value","Separate with commas (e.g. Excel, Photography, English, Tagalog)","area")];
   if(b.type==="stats") f=[field(b,"height","Height"),field(b,"weight","Weight"),field(b,"blood","Blood type"),field(b,"note","Other notes","area")];
   if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
   if(b.type==="game") f.push(picture(b,"logo","Game logo (optional, if none shows)",256,.9));
@@ -791,9 +798,10 @@ function sec(key,icon,title,desc,badge,...kids){
 const SECTIONS=[["School subjects","📚","Subjects, folders and files",["subject"]],["About me","🪪","Age, birthday and more",["about"]],["Work and business info","💼","Skills, services, hours",["biz"]],["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
   ["Games","🎮","Game names and IDs",["game"]],["Products and portfolio","🛍️","Costing, products, projects, properties",["showcase"]],
   ["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
-  ["Emergency contact","🚨","Who to call",["emergency"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
+  ["Emergency contact","🚨","Who to call",["emergency"]],["Skills and languages","🛠️","Skills, tools, languages",["skills"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
   ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
-const PLATFORMS=[["LinkedIn","linkedin.com"],["GitHub","github.com"],["Behance","behance.net"],["Dribbble","dribbble.com"],["Indeed","indeed.com"],["Jobstreet","jobstreet.com.ph"],["Upwork","upwork.com"],["OnlineJobs","onlinejobs.ph"],["Fiverr","fiverr.com"],["Google Drive","drive.google.com"],["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
+const EXTRA_SITES=[["Grindr","grindr.com"],["Messenger","messenger.com"],["Shopee","shopee.ph"],["Lazada","lazada.com.ph"],["Pinterest","pinterest.com"],["Threads","threads.net"],["Twitch","twitch.tv"],["Reddit","reddit.com"],["Spotify","spotify.com"],["Messenger Lite","messenger.com"]];
+const PLATFORMS=[["LinkedIn","linkedin.com"],["GitHub","github.com"],["Behance","behance.net"],["Dribbble","dribbble.com"],["Indeed","indeed.com"],["Jobstreet","jobstreet.com.ph"],["Upwork","upwork.com"],["OnlineJobs","onlinejobs.ph"],["Fiverr","fiverr.com"],["Google Drive","drive.google.com"],["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Website",""],["Custom",""]];
 function add(page,type,extra={}){
   const b={...newBlock[type](),...extra}; page.blocks.push(b); opened.add(b); renderEditor();
 }
@@ -818,7 +826,9 @@ function pageSections(p){
   const list=(()=>{ const o=p.order||[]; return [...SECTIONS].sort((a,b)=>((o.indexOf(a[0])+1)||99)-((o.indexOf(b[0])+1)||99)); })();
   const shiftSec=(title,n)=>{ const names=list.map(x=>x[0]), i=names.indexOf(title), j=i+n; if(j<0||j>=names.length) return;
     [names[i],names[j]]=[names[j],names[i]]; p.order=names; renderEditor(); };
-  return list.map(([title,icon,desc,types])=>{
+  const isHidden=t=>!p.blocks.some(b=>t[3].includes(b.type))&&!(p.vsec||[]).includes(t[0]);
+  const hiddenSecs=list.filter(isHidden);
+  return [...list.filter(t=>!isHidden(t)).map(([title,icon,desc,types])=>{
     const items=p.blocks.map((b,i)=>types.includes(b.type)?blockEditor(b,i,p.blocks):null).filter(Boolean);
     const button=(text,fn)=>h("button",{className:"add",onclick:fn},"+ Add "+text);
     return sec(title,icon,title,desc,items.length||"None",
@@ -831,8 +841,15 @@ function pageSections(p){
       h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>shiftSec(title,-1)},"↑ Move section up"),h("button",{className:"ghost",onclick:()=>shiftSec(title,1)},"↓ Move down"),
         draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>copySheet(p,types,title)},"📋 Copy to another page")), ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
-        :types.filter(t=>t!=="photo").map(t=>button({subject:"a subject",about:"about me",biz:"work info",emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
-  });
+        :types.filter(t=>t!=="photo").map(t=>button({subject:"a subject",about:"about me",biz:"work info",emergency:"an emergency contact",hobbies:"hobbies",skills:"skills and languages",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+  }), hiddenSecs.length&&h("button",{className:"add wide",onclick:()=>addSecSheet(p,hiddenSecs)},"+ Add section")].filter(Boolean);
+}
+function addSecSheet(p,list){
+  const close=()=>z.remove();
+  const z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) close(); }},h("div",{},h("strong",{},"Add which section?"),
+    h("div",{className:"grid"},list.map(t=>h("button",{onclick:()=>{ close(); p.vsec=[...(p.vsec||[]),t[0]]; opened.add(t[0]); renderEditor(); }},t[1]+" "+t[0]))),
+    h("button",{className:"wide",onclick:close},"Cancel")));
+  document.body.append(z);
 }
 
 function themeFields(t){
@@ -852,6 +869,67 @@ async function loadGuard(){
   if(editing && draft) renderEditor();
 }
 const when=t=>t?new Date(t).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"just now";
+let usage=null;
+async function checkUsage(){
+  usage="loading"; renderEditor();
+  try {
+    const list=await store.usage(), by=new Map(list.map(x=>[x.id,x]));
+    const total=list.reduce((a,x)=>a+x.size,0), mine=[...refsIn(draft)], pub=publicCopy(draft), pubRefs=[...refsIn(pub)];
+    const pubBytes=JSON.stringify(pub).length+pubRefs.reduce((a,r)=>a+(by.get(r)?.size||0),0);
+    const reads=3+pubRefs.reduce((a,r)=>a+1+(by.get(r)?.n||1),0);
+    const perDay=Math.max(0,Math.floor(Math.min(FREE.reads/reads, FREE.egressDay/pubBytes, FREE.writes)));
+    usage={total,items:mine.length,mineBytes:mine.reduce((a,r)=>a+(by.get(r)?.size||0),0),pubBytes,reads,perDay};
+  } catch(e){ usage={error:e.code||e.message}; }
+  renderEditor();
+}
+const mb=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const bar=(v,max)=>h("div",{style:"height:10px;border-radius:99px;background:rgba(128,128,128,.3);overflow:hidden;margin:4px 0 10px"},h("div",{style:`height:100%;width:${Math.min(100,v/max*100)}%;background:${v/max>.8?"#ef4444":"var(--accent,#d9b26f)"}`}));
+function usageSection(){
+  const u=usage, n=refsIn(draft).size;
+  const kids=[h("p",{className:"hint"},"Pictures and files on this card: "+n+" of "+MAX_ITEMS+" (each file up to "+mb(MAX_FILE)+")."), bar(n,MAX_ITEMS)];
+  if(u==="loading") kids.push(h("p",{className:"hint"},"Checking…"));
+  else if(u?.error) kids.push(h("p",{className:"hint"},"Could not check: "+u.error));
+  else if(u){ kids.push(
+    h("p",{className:"hint"},"Whole project storage: "+mb(u.total)+" of 1 GB free (this card: "+mb(u.mineBytes)+")."), bar(u.total,FREE.storage),
+    h("p",{className:"hint"},"A full visit loads at most "+mb(u.pubBytes)+" and about "+u.reads+" reads. The free plan allows 50,000 reads, 20,000 writes and about 340 MB of data per day, so roughly "+u.perDay.toLocaleString()+" full visits a day. This is an estimate: most visitors open only part of the card, and the exact daily use is in Firebase → Usage.")); }
+  kids.push(h("button",{className:"ghost wide",onclick:checkUsage},u&&u!=="loading"?"Check again":"Check storage and daily use"));
+  return sec("usage","📊","Storage and daily use","How much of the free plan this card uses",n+"/"+MAX_ITEMS,...kids);
+}
+let VR={range:"week",view:"time",page:"",data:null,busy:false,err:""};
+async function loadVisits(){ VR.busy=true; VR.err=""; renderEditor(); try{ const g=await store.loadGate(true); VR.data=g.visits; guard=g; }catch(e){ VR.err=e.code||e.message; } VR.busy=false; renderEditor(); }
+function visitRow(x){
+  const names=draft.deviceNames=draft.deviceNames||{};
+  return h("div",{className:"copy"},h("div",{},h("p",{},(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))),
+    h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"));
+}
+function visitorsSection(){
+  const D=VR.data, day=t=>{ const d=new Date(t); return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(); };
+  const kids=[h("p",{className:"hint"},"Loads your latest 500 visits only when you tap the button, and visits older than 60 days are deleted to save space."),
+    h("button",{className:"wide",onclick:loadVisits},VR.busy?"Loading…":D?"↻ Refresh visitors":"Load visitors")];
+  if(VR.err) kids.push(h("p",{className:"hint"},"Could not load ("+VR.err+"). Publish the Firestore rules, then try again."));
+  if(D){
+    const t0=day(Date.now()), since={today:t0,week:t0-6*864e5,month:t0-29*864e5,all:0}[VR.range];
+    const inRange=D.filter(x=>x.at>=since), list=VR.page?inRange.filter(x=>x.page===VR.page):inRange;
+    kids.push(h("div",{className:"tools"},[["time","By time"],["pages","Per page"]].map(([k,t])=>h("button",{className:VR.view===k?"":"ghost",onclick:()=>{VR.view=k;renderEditor();}},t))),
+      h("div",{className:"tools"},[["today","Today"],["week","7 days"],["month","30 days"],["all","All loaded"]].map(([k,t])=>h("button",{className:VR.range===k?"":"ghost",onclick:()=>{VR.range=k;renderEditor();}},t))));
+    if(VR.view==="pages"){
+      const g={}; inRange.forEach(x=>{ const p=x.page||"Card"; (g[p]=g[p]||{n:0,ids:new Set()}).n++; g[p].ids.add(x.id); });
+      const rows=Object.entries(g).sort((a,b)=>b[1].n-a[1].n);
+      kids.push(rows.length?h("table",{style:"width:100%;border-collapse:collapse"},h("tr",{},["Page","Visits","Devices"].map(t=>h("th",{style:"text-align:left;padding:4px"},t))),
+        ...rows.map(([p,v])=>h("tr",{onclick:()=>{VR.page=p;VR.view="time";renderEditor();},style:"cursor:pointer;border-top:1px solid rgba(128,128,128,.3)"},h("td",{style:"padding:8px 4px"},p+" ›"),h("td",{},v.n),h("td",{},v.ids.size)))):h("p",{},"No visits in this range."));
+    } else {
+      if(VR.page) kids.push(h("button",{className:"ghost",onclick:()=>{VR.page="";renderEditor();}},"Showing only "+VR.page+" ✕"));
+      const n=VR.range==="today"?24:VR.range==="week"?7:VR.range==="month"?30:60, c=Array(n).fill(0);
+      list.forEach(x=>{ const i=VR.range==="today"?new Date(x.at).getHours():n-1-Math.round((t0-day(x.at))/864e5); if(i>=0&&i<n) c[i]++; });
+      const mx=Math.max(1,...c), lab=i=>VR.range==="today"?i+":00":new Date(t0-(n-1-i)*864e5).toLocaleDateString([],{month:"short",day:"numeric"});
+      kids.push(h("div",{className:"chips"},h("i",{},list.length+" visits"),h("i",{},new Set(list.map(x=>x.id)).size+" devices"),h("i",{},"Busiest: "+lab(c.indexOf(Math.max(...c)))+" ("+Math.max(...c)+")")),
+        h("div",{style:"display:flex;align-items:flex-end;gap:2px;height:80px;margin-top:8px"},c.map((v,i)=>h("div",{title:lab(i)+": "+v,style:`flex:1;border-radius:3px 3px 0 0;background:var(--accent,#d9b26f);opacity:${v?1:.25};height:${v?Math.max(6,v/mx*100):2}%`}))),
+        h("div",{style:"display:flex;justify-content:space-between;font-size:11px;opacity:.7"},h("span",{},lab(0)),h("span",{},lab(n-1))),
+        h("h2",{},"Latest visits"), ...(list.length?list.slice(0,30).map(visitRow):[h("p",{},"No visits in this range.")]));
+    }
+  }
+  return sec("visitors","📈","Visitors","By day, week, month and page",D?D.length:"",...kids);
+}
 function guardSection(){
   const g=guard, act=(fn)=>async e=>{ e.target.disabled=true; try{ await fn(); }catch(err){ alert("That did not work ("+(err.code||err.message)+"). Check that the new Firestore rules are published."); } await loadGuard(); };
   const head=(badge,...kids)=>sec("guard","🛡️","Lock and visitors","Takes effect right away",badge,...kids);
@@ -865,19 +943,11 @@ function guardSection(){
   return [head(g.locked?"Locked":"Open",
     h("p",{},g.locked?"Your card is LOCKED. Nobody can open it.":"Your card is open to anyone with the link."),
     h("button",{className:"wide",onclick:act(()=>store.setLock(!g.locked))},g.locked?"🔓 Unlock my card":"🔒 Lock my card"),
-    h("h2",{},"Recent visits ("+g.visits.length+")"), h("button",{className:"ghost wide",onclick:loadGuard},"↻ Refresh (also updates every 30 seconds)"),
-    h("div",{className:"scroll",id:"visits"},h("div",{className:"chips"},Object.entries(g.visits.reduce((t,x)=>{ if(x.page) t[x.page]=(t[x.page]||0)+1; return t; },{})).map(([n,c])=>h("i",{},n+": "+c))),
-      g.visits.length?g.visits.map(x=>rowOf(x.id,x.device,[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))):h("p",{},"No visits yet.")),
   ),
     sec("blocked","⛔","Blocked devices","All blocked devices in one place",g.blocked.length,
       ...(g.blocked.length?g.blocked.map(x=>rowOf(x.id,x.device,"Blocked "+when(x.at))):[h("p",{},"No blocked devices.")]))];
 }
 
-setInterval(async()=>{
-  if(!editing||document.hidden||!opened.has("guard")||!document.getElementById("visits")) return;
-  try{ guard=await store.loadGate(); }catch{ return; }
-  const list=guardSection()[0].querySelector("#visits"); if(list) document.getElementById("visits")?.replaceChildren(...list.childNodes);
-},30000);
 const DKEY="card-draft";
 let cleanCopy="";
 const dropDraft=()=>{ try{ localStorage.removeItem(DKEY); }catch{} };
@@ -926,16 +996,18 @@ function renderEditor(){
   app.replaceChildren(...[
     h("h1",{},"Creator dashboard"),
     h("p",{className:"hint"},"Tap a section to edit it, then tap Publish."),
+    usageSection(),
+    visitorsSection(),
     ...[].concat(guardSection()),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
-      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), field(d,"inquire","Inquire buttons on products: Messenger username or Viber number"), toggle(d.vis,"save","Show the Save contact button")),
+      field(d,"bio","About me (used on pages with no own text)","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), field(d,"inquire","Inquire buttons on products: Messenger username or Viber number"), toggle(d.vis,"save","Show the Save contact button")),
     h("h2",{},"Page you are editing"),
     h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
     ...(p?pageSections(p):[]),
     p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85), field(p,"songColor","Player color","color"), toggle(p,"songBlur","Blurry see-through player",true), h("button",{className:"ghost",onclick:()=>{ p.songColor=""; p.songBlur=false; renderEditor(); }},"Reset player look")),
-    p&&sec("page","⚙️","Page settings","Name, background, order, delete","", field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
+    p&&sec("page","⚙️","Page settings","Name, about me, background, order, delete","", field(p,"name","Page name"), field(p,"headline","Title line for this page (empty = your main one)"), field(p,"bio","About me for this page (empty = your main one)","area"), toggle(p,"short","Short view: only links, contacts, products and files (good for your bio link)"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), toggle(p,"pro","Professional layout (cleaner, for business)",true),
       h("button",{className:"ghost",onclick:()=>{ p.ownTheme=true; p.pro=true; p.theme=proTheme(); renderEditor(); }},"Use professional look on this page"),
       draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>{ const i=draft.pages.findIndex((x,k)=>k!==tab&&confirm("Copy EVERYTHING from the "+x.name+" page into "+p.name+"?")); if(i>=0){ p.blocks.push(...draft.pages[i].blocks.map(b=>JSON.parse(JSON.stringify(b)))); renderEditor(); } }},"Copy everything from another page…"), ...(p.ownTheme?themeFields(p.theme):[]),
