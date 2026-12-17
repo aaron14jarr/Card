@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>My Card</title>
+<title>John Aaron Resurreccion | Digital card</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="John Aaron Resurreccion | Digital card">
+<meta property="og:description" content="Tap to see my contacts, work and socials.">
+<meta property="og:url" content="https://aaron14jarr.github.io/Card/">
+<meta property="og:image" content="https://aaron14jarr.github.io/Card/preview.jpg">
 <style>
 *{box-sizing:border-box}
 html{background:var(--c1,#0b1220)}
@@ -86,6 +91,12 @@ summary .info+button{padding:8px 12px}.chips{display:flex;flex-wrap:wrap;gap:6px
 .pro details,.pro .box,.pro .tabs button,.pro .wide,.pro .avatar{border-radius:6px}
 .pro .profile{text-align:left}.pro .role{text-transform:uppercase;letter-spacing:.12em;font-size:12px}
 .pro details,.pro .box{box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.scroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid rgba(255,255,255,.12)}
+details.mini summary{padding:5px 0;gap:8px;font-size:13px}details.mini .logo{width:28px;height:28px;font-size:14px;padding:3px}details.mini .chips{margin-top:2px}details.mini .chips i{font-size:11px;padding:0 7px}
+button.save{margin-top:8px;padding:6px 14px;font-size:12px;background:transparent;color:inherit;border-color:rgba(255,255,255,.3)}
+.shot{position:relative;transition:transform .2s,box-shadow .2s}.shot:active{transform:scale(.97)}.shot b{position:absolute;top:8px;left:8px;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.75);color:#fff;font-size:12px}
+.pro .shots{gap:14px}.pro .shot{box-shadow:0 10px 24px rgba(0,0,0,.18);animation:rise .4s both}.pro .shot img{aspect-ratio:4/5;object-fit:cover;transition:transform .3s}.pro .shot:hover img{transform:scale(1.04)}.pro .shot span{font-size:14px;padding:12px;border-top:3px solid var(--accent)}.pro section>h2{border-left:3px solid var(--accent);padding-left:8px}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}@media(prefers-reduced-motion:reduce){.shot{animation:none!important}}
 </style>
 </head>
 <body>
@@ -116,6 +127,9 @@ const baseTheme = () => ({c1:"#0b1220",c2:"#1e293b",text:"#f8fafc",accent:"#d9b2
 const proTheme = () => ({c1:"#f8fafc",c2:"#e2e8f0",text:"#0f172a",accent:"#1e3a8a",bgImage:""});
 const newPage = name => ({id:uid(),name,show:true,ownTheme:false,theme:baseTheme(),music:"",blocks:[]});
 const newBlock = {
+  subject:()=>({type:"subject",label:"",teacher:"",note:"",folders:[],show:true}),
+  about:()=>({type:"about",birthday:"",sex:"",religion:"",preferences:"",position:"",show:true}),
+  biz:()=>({type:"biz",hours:"",area:"",services:"",skills:"",show:true}),
   emergency:()=>({type:"emergency",name:"",relation:"",phone:"",note:"",show:true}),
   hobbies:()=>({type:"hobbies",value:"",show:true}),
   stats:()=>({type:"stats",height:"",weight:"",blood:"",note:"",show:true}),
@@ -132,7 +146,7 @@ const newBlock = {
   heading:()=>({type:"heading",label:"New section",show:true}),
   showcase:()=>({type:"showcase",label:"",cover:"",note:"",imgs:[],files:[],show:true})
 };
-const typeNames = {emergency:"Emergency contact",hobbies:"Hobbies and interests",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
+const typeNames = {subject:"School subject",about:"About me",biz:"Work and business info",emergency:"Emergency contact",hobbies:"Hobbies and interests",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
   file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title",showcase:"Products or portfolio item"};
 
 const defaults = () => ({
@@ -159,7 +173,7 @@ function publicCopy(d){
   const v=d.vis;
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
-    phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
+    inquire:d.inquire||"", phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -393,7 +407,7 @@ const emoji=c=>h("span",{className:"mono logo","aria-hidden":"true"},c);
 const row=(icon,title,...k)=>h("details",{},h("summary",{},icon,h("span",{},title)),h("div",{},...k));
 const tile=(group,title,...k)=>h("details",{name:group},h("summary",{},brand(title),title),h("div",{},...k));
 const copyRow=(label,v)=>h("div",{className:"copy"},h("div",{},label&&h("small",{},label),h("p",{},v)),h("button",{className:"ghost",onclick:e=>copy(v,e.target)},"Copy"));
-const BRANDS={smart:"smart.com.ph",globe:"globe.com.ph",tnt:"tntph.com",dito:"dito.ph",suncellular:"suncellular.com.ph",touchmobile:"tm.com.ph",gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
+const BRANDS={dragoncity:"socialpoint.es",pokemongo:"pokemongo.com",candycrush:"king.com",coinmaster:"moonactive.com",subwaysurf:"sybo.dk",plantsvs:"ea.com",smart:"smart.com.ph",globe:"globe.com.ph",tnt:"tntph.com",dito:"dito.ph",suncellular:"suncellular.com.ph",touchmobile:"tm.com.ph",gcash:"gcash.com",maya:"maya.ph",bdo:"bdo.com.ph",bpi:"bpi.com.ph",metrobank:"metrobank.com.ph",landbank:"landbank.com",unionbank:"unionbankph.com",gotyme:"gotyme.com.ph",seabank:"seabank.ph",maribank:"maribank.ph",rcbc:"rcbc.com",securitybank:"securitybank.com",paypal:"paypal.com",
   mobilelegends:"mobilelegends.com",mlbb:"mobilelegends.com",valorant:"playvalorant.com",leagueoflegends:"leagueoflegends.com",roblox:"roblox.com",steam:"steampowered.com",codm:"callofduty.com",callofduty:"callofduty.com",pubg:"pubgmobile.com",genshin:"genshin.hoyoverse.com",freefire:"ff.garena.com",dota:"dota2.com",minecraft:"minecraft.net",fortnite:"fortnite.com",discord:"discord.com",wildrift:"wildrift.leagueoflegends.com",clashofclans:"supercell.com",clashroyale:"supercell.com",brawlstars:"supercell.com",apex:"ea.com",efootball:"konami.com",fifa:"ea.com",honkai:"hoyoverse.com",starrail:"hoyoverse.com",wutheringwaves:"wutheringwaves.kurogames.com",amongus:"innersloth.com",cod:"callofduty.com",ragnarok:"ro.gnjoy.com",teamfighttactics:"teamfighttacticsgame.com",tft:"leagueoflegends.com",epic:"epicgames.com",gta:"rockstargames.com",overwatch:"overwatch.blizzard.com"};
 function brand(name){
   const n=(name||"").toLowerCase().replace(/[^a-z0-9]/g,""), k=Object.keys(BRANDS).find(k=>n.includes(k));
@@ -409,7 +423,7 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
+const GROUPS={subject:"School subjects",emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
 const BOX={emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles",showcase:"shots"};
 function styleBox(el,type){
   const t=SECTIONS.find(x=>x[3].includes(type))?.[0], c=curCS[t]; if(!c) return;
@@ -458,6 +472,12 @@ function wholeGallery(pics){
 
 /* tap a product or project: swipe its photos, read details, download files */
 let curShowcases=[], curCS={};
+function inquireButton(b){
+  const v=((editing||previewing?draft?.inquire:pub?.inquire)||"").trim(); if(!v) return null;
+  const phone=/^[+\d\s()-]{7,}$/.test(v);
+  const href=safeUrl(v)&&/^(https?|viber):/i.test(v)?v:phone?chatLink("viber",v):"https://m.me/"+encodeURIComponent(v.replace(/^@/,""));
+  return h("p",{},h("a",{className:"btn",href,rel:"noopener",onclick:()=>{ navigator.clipboard?.writeText("Hi! I’m asking about: "+(b.label||"your item")).catch(()=>{}); }},"💬 Inquire"));
+}
 function detail(b,list=[b],at0=0){
   const go=n=>{ const j=at0+n; if(j<0||j>=list.length) return; z.remove(); detail(list[j],list,j); };
   let x0=null;
@@ -466,9 +486,12 @@ function detail(b,list=[b],at0=0){
   const show=()=>count.textContent=pics.length>1?(at+1)+" / "+pics.length+" · swipe":"";
   const z=h("div",{className:"viewer"},slides,h("div",{style:"padding:12px;max-height:42vh;overflow:auto",ontouchstart:e=>{x0=e.touches[0].clientX;},ontouchend:e=>{ if(x0===null) return; const dx=e.changedTouches[0].clientX-x0; x0=null; if(Math.abs(dx)>60) go(dx<0?1:-1); }},h("strong",{},b.label||""),list.length>1&&h("small",{style:"display:block;opacity:.7"},"Item "+(at0+1)+" of "+list.length+" · swipe here or tap Next"),b.note&&h("p",{},b.note),
     ...(b.files||[]).map(f=>h("p",{},h("button",{className:"ghost",onclick:e=>download(f.ref,f.name,e.target)},"Download "+f.name))),
+    inquireButton(b),
     h("div",{className:"tools"},count,list.length>1&&h("button",{className:"ghost",onclick:()=>go(-1)},"‹ Previous"),list.length>1&&h("button",{className:"ghost",onclick:()=>go(1)},"Next ›"),h("button",{onclick:()=>z.remove()},"Close"))));
   document.body.append(z); show(); slides.onscroll=()=>{ at=Math.round(slides.scrollLeft/slides.clientWidth); show(); };
 }
+const ownLogo=(ref,d)=>{ if(ref) d.querySelector("summary .logo")?.replaceWith(img(ref,{className:"logo",alt:""})); return d; };
+const mini=d=>{ d.className="mini"; return d; };
 function blockView(b){
   const box=(...k)=>h("div",{className:"box"},...k);
   if(b.type==="heading") return h("h2",{},b.label);
@@ -493,18 +516,28 @@ function blockView(b){
   if(b.type==="bank" && (b.number||b.qr||b.holder||b.note)) return tile("bank",b.bank||"Account",
     b.holder&&copyRow("Account name",b.holder), b.number&&copyRow("Account number",b.number), b.note&&copyRow("Description",b.note),
     b.qr&&qrBlock(b.qr,b.bank||"payment"));
-  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return tile("game",b.label||"Game",
-    b.user&&copyRow("IGN",b.user), b.number&&copyRow("Game ID",b.number), b.rank&&copyRow("Rank",b.rank), b.role&&copyRow("Role or main hero",b.role), b.note&&copyRow("Description",b.note));
+  if(b.type==="game" && (b.label||b.user||b.number||b.note)) return ownLogo(b.logo,tile("game",b.label||"Game",
+    b.user&&copyRow("IGN",b.user), b.number&&copyRow("Game ID",b.number), b.rank&&copyRow("Rank",b.rank), b.role&&copyRow("Role or main hero",b.role), b.note&&copyRow("Description",b.note)));
   if(b.type==="emergency" && (b.name||b.phone)) return h("details",{name:"emergency"},h("summary",{},emoji("🚨"),h("span",{},b.name||b.phone)),h("div",{},
     b.relation&&h("small",{},b.relation), b.phone&&copyRow("Number",b.phone), b.note&&copyRow("Medical notes",b.note),
     b.phone&&h("a",{className:"btn",href:"tel:"+b.phone.replace(/\s/g,"")},"Call")));
   if(b.type==="hobbies" && b.value) return box(h("small",{},"Hobbies and interests"), h("div",{className:"chips"},b.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(x=>h("i",{},x))));
   if(b.type==="stats" && (b.height||b.weight||b.blood||b.note)) return box(h("small",{},"Physical stats"),
     h("div",{className:"chips"},[["Height",b.height],["Weight",b.weight],["Blood type",b.blood]].filter(x=>x[1]).map(x=>h("i",{},x.join(": ")))), b.note&&copyRow("Description",b.note));
-  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
+  if(b.type==="subject" && b.label){
+    const d=row(emoji("📘"),b.label, b.teacher&&h("small",{},b.teacher), b.note&&h("p",{},b.note),
+      (b.folders||[]).map(f=>fold("📁 "+(f.name||"Folder")+" ("+f.files.length+")", ...f.files.map(x=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"ghost",onclick:e=>download(x.ref,x.name,e.target)},"Download"))))));
+    d.className="mini"; return d;
+  }
+  const age=v=>{ const d=new Date(v+"T00:00"), n=new Date(); return n.getFullYear()-d.getFullYear()-(n<new Date(n.getFullYear(),d.getMonth(),d.getDate())?1:0); };
+  const facts=(title,list)=>list.some(x=>x[1])&&box(h("small",{},title),h("div",{className:"chips"},list.filter(x=>x[1]).map(x=>h("i",{},x[0]+": "+x[1]))));
+  if(b.type==="about") return facts("About me",[["Age",b.birthday&&String(age(b.birthday))],["Birthday",b.birthday&&new Date(b.birthday+"T00:00").toLocaleDateString([],{dateStyle:"long"})],["Sex",b.sex],["Religion",b.religion],["Preferences",b.preferences],["Position",b.position]])||null;
+  if(b.type==="biz") return facts("Work and business",[["What I can do",b.skills],["Services",b.services],["Hours",b.hours],["Area",b.area]])||null;
+  if(b.type==="info" && (b.label||b.role||b.note||b.awards)) return mini(card(emoji("🎓"), b.label||b.role||"Details", "", "", [b.level,b.role,b.year],
     b.note&&copyRow("Description",b.note), b.awards&&h("div",{},h("small",{},"Achievements"),h("p",{},b.awards)),
-    b.imgs?.length&&h("div",{className:"gallery"},b.imgs.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(b.imgs,i)}))));
+    b.imgs?.length>0&&h("div",{className:"gallery"},b.imgs.map((r,i)=>img(r,{alt:"",onclick:()=>viewer(b.imgs,i)})))));
   if(b.type==="showcase" && (b.cover||b.imgs?.length||b.label||b.note)) return h("button",{className:"shot",onclick:()=>detail(b,curShowcases,Math.max(0,curShowcases.indexOf(b)))},
+    (b.price||b.status)&&h("b",{},[b.price,b.status].filter(Boolean).join(" · ")),
     b.cover?img(b.cover,{alt:b.label||"Item"}):h("div",{className:"mono",style:"width:100%;height:90px;border-radius:0"},"🛍️"),h("span",{},b.label||"Item"));
   if(b.type==="gallery" && b.imgs?.length) return true;
   if(b.type==="photo" && b.img) return true;
@@ -519,11 +552,20 @@ function blockView(b){
   return null;
 }
 
+function shareCard(){
+  const url=location.href.split(/[?#]/)[0];
+  const z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) z.remove(); }},h("div",{className:"center"},h("strong",{},"Share this card"),
+    h("p",{},h("img",{alt:"QR code of this card",width:220,height:220,src:"https://api.qrserver.com/v1/create-qr-code/?size=440x440&margin=10&data="+encodeURIComponent(url)})),
+    h("button",{onclick:e=>copy(url,e.target)},"Copy link")," ",
+    navigator.share&&h("button",{onclick:()=>navigator.share({url}).catch(()=>{})},"Send"),h("button",{className:"wide",onclick:()=>z.remove()},"Close")));
+  document.body.append(z);
+}
 function showCard(d){
   const pages=d.pages.filter(p=>p.music||p.blocks.some(x=>blockView(x)));
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   curCS=page?.cs||{}; theme(page?.ownTheme?page.theme:d.theme); document.body.classList.toggle("pro",!!page?.pro);
+  if(!loggedIn && !previewing && d===pub) logView(page?.name);
   const music=page?.music||"";
   const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
@@ -532,13 +574,13 @@ function showCard(d){
     h("header",{className:"profile"},
       d.photo?img(d.photo,{className:"avatar",alt:d.name,onclick:()=>viewer([d.photoFull||d.photo],0)}):initials&&h("div",{className:"avatar","aria-hidden":"true"},initials),
       d.name&&h("h1",{},d.name), d.title&&h("p",{className:"role"},d.title), d.bio&&h("p",{className:"bio"},d.bio),
-      d.vis.save&&h("button",{className:"wide",onclick:()=>saveContact(d)},"👤 Save contact")),
+      d.vis.save&&h("button",{className:"save",onclick:()=>saveContact(d)},"👤 Save contact")),
     pages.length>1&&h("nav",{className:"tabs"},pages.map((p,i)=>h("button",{className:i===current?"":"ghost",
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
-    song(),
+    (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(ordered(page)):[]),
-    h("footer",{}, h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits are logged · Version 12"))
+    h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},"Visits and approximate city are logged · Version 14"))
   ].filter(Boolean));
 }
 
@@ -717,17 +759,28 @@ function blockEditor(b,i,arr){
   if(b.type==="emergency") f=[field(b,"name","Contact person"),field(b,"relation","Relationship"),field(b,"phone","Phone number","tel"),field(b,"note","Medical notes or allergies","area")];
   if(b.type==="showcase"){ b.imgs=b.imgs||[]; b.files=b.files||[];
     f=[field(b,"label","Name (e.g. Small keychains, a property, a project)"),picture(b,"cover","Cover picture (e.g. your price list or main photo)",1400,.85),
-      field(b,"note","Description, prices or details","area"),galleryEditor(b),
+      field(b,"note","Description, prices or details","area"),field(b,"price","Price (shows on the cover)"),field(b,"status","Label (Available, Sold out…)"),galleryEditor(b),
       chooser("Attach a file (floor plan, PDF… up to 5 MB)",".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*",async x=>{ b.files.push({ref:await sized(x),name:x.name}); }),
       ...b.files.map((x,k)=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"danger",onclick:()=>{b.files.splice(k,1);renderEditor();}},"Remove")))]; }
+  if(b.type==="about") f=[field(b,"birthday","Birthday (age is worked out for you)","date"),field(b,"sex","Sex"),field(b,"religion","Religion"),field(b,"preferences","Preferences"),field(b,"position","Position")];
+  if(b.type==="biz") f=[field(b,"skills","What I can do","area"),field(b,"services","Services","area"),field(b,"hours","Working hours"),field(b,"area","Service area")];
+  if(b.type==="subject"){ b.folders=b.folders||[];
+    f=[field(b,"label","Subject"),field(b,"teacher","Teacher or schedule"),field(b,"note","Notes","area"),
+      ...b.folders.map((o,k)=>sec(o,"📁",o.name||"Folder","",o.files.length, field(o,"name","Folder name"),
+        chooser("Add a file (up to 5 MB)",".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,image/*",async x=>{ o.files.push({ref:await sized(x),name:x.name}); }),
+        ...o.files.map((x,j)=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"danger",onclick:()=>{o.files.splice(j,1);renderEditor();}},"Remove"))),
+        h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this folder?")){b.folders.splice(k,1);renderEditor();} }},"Delete folder"))),
+      h("button",{className:"add",onclick:()=>{ const o={name:"",files:[]}; b.folders.push(o); opened.add(o); renderEditor(); }},"+ Add a folder")]; }
   if(b.type==="hobbies") f=[field(b,"value","Separate with commas","area")];
   if(b.type==="stats") f=[field(b,"height","Height"),field(b,"weight","Weight"),field(b,"blood","Blood type"),field(b,"note","Other notes","area")];
   if(b.type==="gallery") f=[field(b,"label","Gallery title"),galleryEditor(b)];
+  if(b.type==="game") f.push(picture(b,"logo","Game logo (optional, if none shows)",256,.9));
   const group=SECTIONS.find(x=>x[3].includes(b.type))[3];
   const shift=n=>{ let j=i+n; while(arr[j] && !group.includes(arr[j].type)) j+=n; if(arr[j]){ [arr[i],arr[j]]=[arr[j],arr[i]]; renderEditor(); } };
   return sec(b,"",b.label||b.bank||b.value||typeNames[b.type],"",b.show?"Shown":"Hidden", ...f.filter(Boolean), toggle(b,"show"),
     h("div",{className:"tools"},
       h("button",{className:"ghost",onclick:()=>shift(-1)},"↑"), h("button",{className:"ghost",onclick:()=>shift(1)},"↓"),
+      h("button",{className:"ghost",onclick:()=>{ arr.splice(i+1,0,JSON.parse(JSON.stringify(b))); renderEditor(); }},"Duplicate"),
       h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this?")){arr.splice(i,1);renderEditor();} }},"Delete")));
 }
 const opened=new Set();
@@ -735,12 +788,12 @@ function sec(key,icon,title,desc,badge,...kids){
   return h("details",{className:"sec",open:opened.has(key),ontoggle:e=>e.target.open?opened.add(key):opened.delete(key)},
     h("summary",{},icon&&h("span",{},icon),h("div",{className:"info"},title,desc&&h("span",{},desc)),h("span",{className:"badge"},badge)),h("div",{},...kids));
 }
-const SECTIONS=[["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
+const SECTIONS=[["School subjects","📚","Subjects, folders and files",["subject"]],["About me","🪪","Age, birthday and more",["about"]],["Work and business info","💼","Skills, services, hours",["biz"]],["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
   ["Games","🎮","Game names and IDs",["game"]],["Products and portfolio","🛍️","Costing, products, projects, properties",["showcase"]],
   ["Education and work","🎓","School, course, job, business",["info"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
   ["Emergency contact","🚨","Who to call",["emergency"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
   ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
-const PLATFORMS=[["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
+const PLATFORMS=[["LinkedIn","linkedin.com"],["GitHub","github.com"],["Behance","behance.net"],["Dribbble","dribbble.com"],["Indeed","indeed.com"],["Jobstreet","jobstreet.com.ph"],["Upwork","upwork.com"],["OnlineJobs","onlinejobs.ph"],["Fiverr","fiverr.com"],["Google Drive","drive.google.com"],["Instagram","instagram.com"],["TikTok","tiktok.com"],["X","x.com"],["YouTube","youtube.com"],["Facebook","facebook.com"],["Snapchat","snapchat.com"],["WhatsApp","whatsapp.com"],["Telegram","telegram.org"],["Viber","viber.com"],["Discord","discord.com"],["Grindr","grindr.com"],["Website",""],["Custom",""]];
 function add(page,type,extra={}){
   const b={...newBlock[type](),...extra}; page.blocks.push(b); opened.add(b); renderEditor();
 }
@@ -778,7 +831,7 @@ function pageSections(p){
       h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>shiftSec(title,-1)},"↑ Move section up"),h("button",{className:"ghost",onclick:()=>shiftSec(title,1)},"↓ Move down"),
         draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>copySheet(p,types,title)},"📋 Copy to another page")), ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
-        :types.filter(t=>t!=="photo").map(t=>button({emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+        :types.filter(t=>t!=="photo").map(t=>button({subject:"a subject",about:"about me",biz:"work info",emergency:"an emergency contact",hobbies:"hobbies",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
   });
 }
 
@@ -812,18 +865,50 @@ function guardSection(){
   return [head(g.locked?"Locked":"Open",
     h("p",{},g.locked?"Your card is LOCKED. Nobody can open it.":"Your card is open to anyone with the link."),
     h("button",{className:"wide",onclick:act(()=>store.setLock(!g.locked))},g.locked?"🔓 Unlock my card":"🔒 Lock my card"),
-    h("h2",{},"Recent visits"), ...(g.visits.length?g.visits.slice(0,showVisits).map(x=>rowOf(x.id,x.device,when(x.at))):[h("p",{},"No visits yet.")]),
-    g.visits.length>showVisits&&h("button",{className:"ghost wide",onclick:()=>{ showVisits+=20; renderEditor(); }},"Show more visits ("+(g.visits.length-showVisits)+" more)"),
-    h("button",{className:"ghost wide",onclick:loadGuard},"Refresh")), 
+    h("h2",{},"Recent visits ("+g.visits.length+")"), h("button",{className:"ghost wide",onclick:loadGuard},"↻ Refresh (also updates every 30 seconds)"),
+    h("div",{className:"scroll",id:"visits"},h("div",{className:"chips"},Object.entries(g.visits.reduce((t,x)=>{ if(x.page) t[x.page]=(t[x.page]||0)+1; return t; },{})).map(([n,c])=>h("i",{},n+": "+c))),
+      g.visits.length?g.visits.map(x=>rowOf(x.id,x.device,[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))):h("p",{},"No visits yet.")),
+  ),
     sec("blocked","⛔","Blocked devices","All blocked devices in one place",g.blocked.length,
       ...(g.blocked.length?g.blocked.map(x=>rowOf(x.id,x.device,"Blocked "+when(x.at))):[h("p",{},"No blocked devices.")]))];
 }
 
+setInterval(async()=>{
+  if(!editing||document.hidden||!opened.has("guard")||!document.getElementById("visits")) return;
+  try{ guard=await store.loadGate(); }catch{ return; }
+  const list=guardSection()[0].querySelector("#visits"); if(list) document.getElementById("visits")?.replaceChildren(...list.childNodes);
+},30000);
+const DKEY="card-draft";
+let cleanCopy="";
+const dropDraft=()=>{ try{ localStorage.removeItem(DKEY); }catch{} };
+setInterval(()=>{
+  if(!editing||!draft) return; const now=JSON.stringify(draft); if(now===cleanCopy) return;
+  try{ localStorage.setItem(DKEY,JSON.stringify({rev:draft.rev||0,d:draft})); }catch{}
+},3000);
+function restoreDraft(){
+  cleanCopy=JSON.stringify(draft);
+  try{
+    const k=JSON.parse(localStorage.getItem(DKEY)||"null");
+    if(k && k.rev===(draft.rev||0) && JSON.stringify(k.d)!==cleanCopy && confirm("Restore the changes you had not published?")){
+      draft=fill(k.d); for(const r of refsIn(draft)) if(!savedRefs.has(r)) fresh.add(r);
+    } else dropDraft();
+  }catch{}
+}
+function backupSection(){
+  return sec("backup","💾","Backup","Save or restore your text and settings","",
+    h("button",{className:"wide",onclick:()=>h("a",{href:URL.createObjectURL(new Blob([JSON.stringify(draft)],{type:"application/json"})),download:"card-backup.json"}).click()},"Download backup"),
+    h("label",{},"Restore from a backup",h("input",{type:"file",accept:".json,application/json",onchange:async e=>{
+      try{ const o=JSON.parse(await e.target.files[0].text()); if(!Array.isArray(o.pages)) throw 0;
+        if(confirm("Replace what is in the editor with this backup?")){ o.rev=draft.rev; draft=fill(o); tab=0; renderEditor(); } }
+      catch{ alert("That is not a card backup file."); }
+    }})),
+    h("p",{className:"hint"},"Photos and files stay in Firebase and are not inside the backup."));
+}
 async function openEditor(keepDraft){
   previewing=false; editing=true; setMusic("");
   if(!keepDraft){
     app.textContent="Loading your details…";
-    try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; }
+    try { const saved=await store.loadPrivate(); draft=fill(saved); savedRefs=refsIn(saved||{}); fresh.clear(); tab=0; restoreDraft(); }
     catch(e){
       if(e.code==="permission-denied"){ await store.logout(); loggedIn=false; return showLogin("Access denied. Only the owner of this card can edit it."); }
       editing=false; alert("Could not load your details ("+(e.code||e.message)+"). Check your internet."); return show(); }
@@ -844,12 +929,12 @@ function renderEditor(){
     ...[].concat(guardSection()),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
-      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), toggle(d.vis,"save","Show the Save contact button")),
+      field(d,"bio","About me","area"), toggle(d.vis,"bio","Show about me"), h("strong",{},"Save contact button"), field(d,"phone","Number to save","tel"), field(d,"email","Gmail to save","email"), field(d,"inquire","Inquire buttons on products: Messenger username or Viber number"), toggle(d.vis,"save","Show the Save contact button")),
     h("h2",{},"Page you are editing"),
     h("nav",{className:"tabs"}, d.pages.map((x,i)=>h("button",{className:i===tab?"":"ghost",onclick:()=>{tab=i;renderEditor();}},x.name+(x.show?"":" (hidden)"))),
       h("button",{className:"ghost",onclick:addPage},"+ New page")),
     ...(p?pageSections(p):[]),
-    p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85)),
+    p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85), field(p,"songColor","Player color","color"), toggle(p,"songBlur","Blurry see-through player",true), h("button",{className:"ghost",onclick:()=>{ p.songColor=""; p.songBlur=false; renderEditor(); }},"Reset player look")),
     p&&sec("page","⚙️","Page settings","Name, background, order, delete","", field(p,"name","Page name"), toggle(p,"show","Show this page when card is tapped",true),
       toggle(p,"ownTheme","Different background for this page",true), toggle(p,"pro","Professional layout (cleaner, for business)",true),
       h("button",{className:"ghost",onclick:()=>{ p.ownTheme=true; p.pro=true; p.theme=proTheme(); renderEditor(); }},"Use professional look on this page"),
@@ -860,10 +945,11 @@ function renderEditor(){
         h("button",{className:"danger",onclick:()=>{ if(confirm("Delete the "+p.name+" page and everything on it?")){d.pages.splice(tab,1);renderEditor();} }},"Delete page"))),
     sec("look","🎨","Look","Colors and background","All pages", ...themeFields(d.theme),
       h("button",{className:"ghost",onclick:()=>{d.theme=baseTheme();renderEditor();}},"Reset to professional colors")),
+    backupSection(),
     h("div",{className:"bar"},
       h("button",{className:"ghost",style:"color:#fff",onclick:()=>{ editing=false; previewing=true; shown=null; showCard(publicCopy(draft)); scrollTo(0,0); }},"Preview"),
       h("button",{onclick:save},"Publish"),
-      h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); editing=false; draft=null; await store.logout(); loggedIn=false; show(); scrollTo(0,0); } }},"Log out"))
+      h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); dropDraft(); editing=false; draft=null; await store.logout(); loggedIn=false; show(); scrollTo(0,0); } }},"Log out"))
   ].filter(Boolean));
   scrollTo(0,y);
 }
@@ -881,7 +967,7 @@ async function save(e){
   btn.textContent="Publishing…";
   try {
     const pubNew=publicCopy(draft), now=refsIn(draft);
-    await store.save(draft,pubNew); pub=pubNew;
+    draft.rev=Date.now(); await store.save(draft,pubNew); pub=pubNew; cleanCopy=JSON.stringify(draft); dropDraft();
     remove([...savedRefs,...fresh].filter(r=>!now.has(r))); savedRefs=now; fresh.clear();
     btn.textContent="Published ✓";
   }
@@ -891,7 +977,16 @@ async function save(e){
 
 /* lock, blocked devices and visit log */
 const myDevice=(()=>{ try{ let v=localStorage.getItem("card-device"); if(!v){ v=uid(); localStorage.setItem("card-device",v); } return v; }catch{ return uid(); } })();
-let gate=null, unsub=null, logged=false;
+let gate=null, unsub=null, cityAsk=null;
+const viewed=new Set();
+function approxCity(){
+  return cityAsk=cityAsk||Promise.race([fetch("https://get.geojs.io/v1/ip/geo.json").then(r=>r.json()).then(j=>[j.city,j.region,j.country].filter(Boolean).join(", ").slice(0,80)),
+    new Promise(ok=>setTimeout(()=>ok(""),4000))]).catch(()=>"");
+}
+async function logView(name){
+  const page=String(name||"Card").slice(0,40); if(viewed.has(page)) return; viewed.add(page);
+  const city=await approxCity(); store.logVisit({id:myDevice,device:deviceName(),page,city}).catch(()=>{});
+}
 function deviceName(){
   const u=navigator.userAgent, pick=list=>(list.find(x=>x[0].test(u))||[,"Other"])[1];
   return pick([[/iPhone/,"iPhone"],[/iPad/,"iPad"],[/Android/,"Android"],[/Windows/,"Windows PC"],[/Mac/,"Mac"]])+", "+
@@ -910,7 +1005,6 @@ function show(){
 function listen(){
   unsub=store.watchPublic(data=>{
     pub=fill(data); show();
-    if(!logged && !loggedIn){ logged=true; store.logVisit({id:myDevice,device:deviceName()}).catch(()=>{}); }
   }, e=>{ unsub=null; const fail=()=>{ if(gate&&!gate.locked&&!gate.blocked&&!pub&&!editing) app.textContent="Could not load the card: "+e.code; };
     e.code==="permission-denied"?setTimeout(fail,1500):fail(); });
 }
