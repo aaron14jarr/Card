@@ -261,11 +261,15 @@ if (DEMO) {
 }
 
 /* ---------- uploaded pictures and files ("a:ID") ---------- */
+const idbc=(()=>{ let db; const open=()=>db=db||new Promise((ok,no)=>{ const r=indexedDB.open("asset-cache",1); r.onupgradeneeded=()=>r.result.createObjectStore("a"); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+  return { get:k=>open().then(d=>new Promise(ok=>{ const q=d.transaction("a").objectStore("a").get(k); q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(undefined); })).catch(()=>undefined),
+    set:(k,v)=>open().then(d=>{ d.transaction("a","readwrite").objectStore("a").put(v,k); }).catch(()=>{}) }; })();
+let skipLimit=false;
 const cache = new Map();
 function source(ref){
   if(!ref || !ref.startsWith("a:")) return Promise.resolve(ref||"");
   if(!cache.has(ref)){
-    const p=store.getAsset(ref.slice(2)).then(d=>{ if(!d) throw new Error("File not found"); return d; });
+    const p=idbc.get(ref).then(c=>c||store.getAsset(ref.slice(2)).then(d=>{ if(!d) throw new Error("File not found"); if(d.length<2e6) idbc.set(ref,d); return d; }));
     p.catch(()=>cache.delete(ref)); cache.set(ref,p);
   }
   return cache.get(ref);
@@ -273,7 +277,7 @@ function source(ref){
 let fresh=new Set(), savedRefs=new Set(), busy=0;
 const refsIn = d => new Set([...JSON.stringify(d).matchAll(/"a:([0-9a-f]{20})"/g)].map(m=>"a:"+m[1]));
 async function upload(data){
-  if(typeof draft!=="undefined" && draft && refsIn(draft).size>=MAX_ITEMS) throw new Error("Limit reached: "+MAX_ITEMS+" pictures and files in total. Remove one first.");
+  if(!skipLimit && typeof draft!=="undefined" && draft && refsIn(draft).size>=MAX_ITEMS) throw new Error("Limit reached: "+MAX_ITEMS+" pictures and files in total. Remove one first.");
   const id=uid(), ref="a:"+id; busy++;
   try { await store.putAsset(id,data); } finally { busy--; }
   cache.set(ref,Promise.resolve(data)); fresh.add(ref); return ref;
@@ -290,7 +294,9 @@ function h(tag,props={},...kids){
   e.append(...kids.flat().filter(k=>k!==null && k!==undefined && k!==false && k!==""));
   return e;
 }
-function img(ref,props){ const e=h("img",props); source(ref).then(u=>e.src=u).catch(()=>e.remove()); return e; }
+const lazyObs=("IntersectionObserver" in window)?new IntersectionObserver(es=>es.forEach(x=>{ if(x.isIntersecting){ lazyObs.unobserve(x.target); x.target._go(); } }),{rootMargin:"200px"}):null;
+function img(ref,props){ const e=h("img",props), go=()=>source(ref).then(u=>e.src=u).catch(()=>e.remove());
+  if(!lazyObs||!String(ref||"").startsWith("a:")) go(); else { e._go=go; lazyObs.observe(e); } return e; }
 const safeUrl = u => {
   u=(u||"").trim(); if(!u) return "";
   if (/^(https?|mailto|tel|sms|viber|tg):/i.test(u)) return u;
@@ -588,7 +594,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 18"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 19"))
   ].filter(Boolean));
 }
 
@@ -624,6 +630,7 @@ const toggle=(obj,key,label="Show when card is tapped",redraw)=>h("label",{},h("
   onchange:e=>{obj[key]=e.target.checked; if(redraw) renderEditor();}}),label);
 
 function shrink(file,max,quality){
+  max=Math.min(max,1400); quality=quality>=.9?quality:Math.min(quality,.72); /* QR codes keep high quality */
   return new Promise((ok,no)=>{
     const im=new Image(), url=URL.createObjectURL(file);
     im.onload=()=>{
@@ -680,7 +687,7 @@ const move=(arr,i,n)=>{ const j=i+n; if(j<0||j>=arr.length) return false; [arr[i
 /* Keeps the original picture data, but removes location and camera details from JPEGs */
 async function cleanPhoto(f){
   if(f.size>10*1048576) throw new Error("Photo is over 10 MB.");
-  if(f.size>1.2*1048576) return upload(await shrink(f,2000,.85)); /* big photos are shrunk to save space */
+  if(f.size>400*1024) return upload(await shrink(f,1600,.75)); /* photos are shrunk to save space and data */
   if(f.type!=="image/jpeg") return upload(await readFile(f));
   const a=new Uint8Array(await f.arrayBuffer()), v=new DataView(a.buffer), keep=[]; let p=2, turn=1;
   while(p+4<a.length && a[p]===255 && a[p+1]!==218){
@@ -895,19 +902,39 @@ function resetText(){
   return "Daily limits restart at about "+new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+" your time, in "+Math.floor(left/36e5)+"h "+Math.floor(left%36e5/6e4)+"m.";
 }
 setInterval(()=>{ const e=document.getElementById("resetline"); if(e) e.textContent=resetText(); },30000);
+let shrinkNote="";
+const swapRefs=(o,m)=>{ for(const k in o){ const v=o[k]; if(typeof v==="string"){ if(m[v]) o[k]=m[v]; } else if(v&&typeof v==="object") swapRefs(v,m); } };
+async function shrinkAll(){
+  if(!confirm("Make your big pictures smaller? Nothing changes for visitors until you tap Publish.")) return;
+  const refs=[...refsIn(draft)], map={}; let saved=0, n=0, i=0; skipLimit=true;
+  try{
+    for(const r of refs){
+      shrinkNote="Shrinking… "+(++i)+" of "+refs.length; const el=document.getElementById("shrinknote"); if(el) el.textContent=shrinkNote;
+      try{
+        const d=await source(r); if(!d.startsWith("data:image/")||d.length<350000) continue;
+        const small=await shrink(await (await fetch(d)).blob(),1400,.72); if(small.length>d.length*.9) continue;
+        map[r]=await upload(small); saved+=d.length-small.length; n++;
+      }catch{}
+    }
+  } finally { skipLimit=false; }
+  swapRefs(draft,map);
+  shrinkNote=n?"Shrunk "+n+" pictures and saved about "+mb(saved)+". Tap Publish to apply it.":"Nothing needed shrinking.";
+  renderEditor();
+}
 function usageSection(){
   const u=usage, n=refsIn(draft).size, num=x=>Math.round(x).toLocaleString();
   const line=(label,v,max,fmt=num)=>[h("p",{className:"hint"},label+": "+fmt(v)+" of "+fmt(max)),bar(v,max)];
   const kids=[...line("Pictures and files on this card",n,MAX_ITEMS), h("p",{className:"hint"},"Each file up to "+mb(MAX_FILE)+".")];
   if(u&&u!=="loading"&&!u.error){
     kids.push(h("h2",{},"Today (about)"),
-      ...line("Reads",u.visits*u.reads,FREE.reads), ...line("Writes",u.visits,FREE.writes), ...line("Data sent",u.visits*u.pubBytes,FREE.egressDay,mb),
+      ...line("Reads",u.visits*u.reads,FREE.reads), ...line("Writes",u.visits,FREE.writes), ...line("Data sent (at most)",u.visits*u.pubBytes,FREE.egressDay,mb),
       h("h2",{},"Storage"), ...line("Used",u.total,FREE.storage,mb), h("p",{className:"hint"},"Left: "+mb(Math.max(0,FREE.storage-u.total))+" (this card: "+mb(u.mineBytes)+")."),
       h("p",{className:"hint"},u.visits+(u.visits===1?" visit":" visits")+" since the last restart. Today's numbers are estimates from your visit count and don't include your own editing. Data is really limited to 10 GB a month (about 340 MB a day). Exact numbers are in Firebase."));
   }
   kids.push(h("p",{className:"hint",id:"resetline"},resetText()));
   if(u==="loading") kids.push(h("p",{className:"hint"},"Checking…"));
   else if(u?.error) kids.push(h("p",{className:"hint"},"Could not check: "+u.error+(/permission/i.test(u.error)?". Add the files list rule or the visits read rule in Firestore."+"":"")));
+  kids.push(h("button",{className:"ghost wide",onclick:shrinkAll},"Shrink my pictures (saves space and data)"), h("p",{className:"hint",id:"shrinknote"},shrinkNote));
   kids.push(h("button",{className:"ghost wide",onclick:checkUsage},u&&u!=="loading"&&!u.error?"Check again":"Check storage and daily use"),
     h("p",{className:"hint"},h("a",{href:"https://console.firebase.google.com/project/_/firestore/usage",target:"_blank",rel:"noopener"},"Open exact usage in Firebase ↗")));
   return sec("usage","📊","Storage and daily use","Reads, writes, storage and restart time",n+"/"+MAX_ITEMS,...kids);
