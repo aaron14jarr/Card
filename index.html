@@ -586,7 +586,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 16"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 17"))
   ].filter(Boolean));
 }
 
@@ -884,9 +884,18 @@ async function checkUsage(){
 }
 const mb=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
 const bar=(v,max)=>h("div",{style:"height:10px;border-radius:99px;background:rgba(128,128,128,.3);overflow:hidden;margin:4px 0 10px"},h("div",{style:`height:100%;width:${Math.min(100,v/max*100)}%;background:${v/max>.8?"#ef4444":"var(--accent,#d9b26f)"}`}));
+function nextReset(){ /* Firebase's daily free limits reset at midnight Pacific time */
+  const now=Date.now(), p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(now).map(x=>[x.type,x.value]));
+  return now+((24-(+p.hour%24))*3600-(+p.minute)*60-(+p.second))*1000;
+}
+function resetText(){
+  const t=nextReset(), left=t-Date.now();
+  return "Daily limits (reads, writes, deletes) reset at about "+new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+" your time, in "+Math.floor(left/36e5)+"h "+Math.floor(left%36e5/6e4)+"m. Data transfer is counted per month.";
+}
+setInterval(()=>{ const e=document.getElementById("resetline"); if(e) e.textContent=resetText(); },30000);
 function usageSection(){
   const u=usage, n=refsIn(draft).size;
-  const kids=[h("p",{className:"hint"},"Pictures and files on this card: "+n+" of "+MAX_ITEMS+" (each file up to "+mb(MAX_FILE)+")."), bar(n,MAX_ITEMS)];
+  const kids=[h("p",{className:"hint"},"Pictures and files on this card: "+n+" of "+MAX_ITEMS+" (each file up to "+mb(MAX_FILE)+")."), bar(n,MAX_ITEMS), h("p",{className:"hint",id:"resetline"},resetText()), h("p",{className:"hint"},h("a",{href:"https://console.firebase.google.com/project/_/firestore/usage",target:"_blank",rel:"noopener"},"Open exact usage in Firebase ↗"))];
   if(u==="loading") kids.push(h("p",{className:"hint"},"Checking…"));
   else if(u?.error) kids.push(h("p",{className:"hint"},"Could not check: "+u.error));
   else if(u){ kids.push(
