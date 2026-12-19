@@ -682,7 +682,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 46"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 47"))
   ].filter(Boolean));
 }
 
@@ -1576,7 +1576,7 @@ function syncLiveFab(d){
   liveFab=h("button",{className:"live-fab","aria-label":"Share live location",onclick:liveConsent},"📍 Live"); liveFab.style.setProperty("--fab",(d.loc.fabOp||40)/100); liveFab.hidden=LV.watch!=null; document.body.append(liveFab);
 }
 function approxCity(){
-  const T=ms=>new Promise((_,no)=>setTimeout(no,ms)), ask=(u,f)=>Promise.race([fetch(u).then(r=>r.json()).then(f),T(3000)]).catch(()=>null);
+  const T=ms=>new Promise((_,no)=>setTimeout(no,ms)), ask=(u,f)=>Promise.race([fetch(u).then(r=>r.json()).then(f),T(4000)]).catch(()=>null);
   return cityAsk=cityAsk||Promise.all([
     ask("https://get.geojs.io/v1/ip/geo.json",j=>({c:j.city,r:j.region,k:j.country_code,o:j.organization_name})),
     ask("https://ipwho.is/",j=>j.success===false?null:{c:j.city,r:j.region,k:j.country_code,o:j.connection&&j.connection.isp}),
@@ -1584,7 +1584,7 @@ function approxCity(){
   ]).then(all=>{
     const ok=all.filter(x=>x&&x.c), n=x=>x.c.toLowerCase(), cnt=x=>ok.filter(y=>n(y)===n(x)).length;
     const best=ok.sort((x,y)=>cnt(y)-cnt(x))[0]||all.find(x=>x&&(x.r||x.k)); if(!best) return "";
-    const isp=String(best.o||"").replace(/^AS\d+\s*/,"").slice(0,22);
+    const same=ok.filter(y=>n(y)===n(best)), pickO=(same.find(y=>y.o)||ok.find(y=>y.o)||{}).o, isp=String(best.o||pickO||"").replace(/^AS\d+\s*/,"").slice(0,22);
     return ([best.c,best.r,best.k].filter(Boolean).join(", ")+(isp?" · "+isp:"")).slice(0,80);
   }).catch(()=>"");
 }
