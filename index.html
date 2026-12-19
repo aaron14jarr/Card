@@ -682,7 +682,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 39"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 42"))
   ].filter(Boolean));
 }
 
@@ -1165,7 +1165,7 @@ function copyBtn(label,getText){
 }
 function addrLine(la,lo,acc){
   const good=acc!=null&&acc!==""&&+acc<=25, note=(acc?" (±"+acc+" m)":"")+(good?"":" · approximate");
-  const key="addr2:"+(good?"x:":"r:")+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
+  const key="addr5:"+(good?"x:":"r:")+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
   let c=null; try{ c=localStorage.getItem(key); }catch{}
   if(c){ el.textContent="🏠 "+c+note; el._t=c; return el; }
   el.textContent="🏠 Looking up address…";
@@ -1175,10 +1175,15 @@ function addrLine(la,lo,acc){
       const j=await r.json(), a=j.address||{};
       const road=a.road||a.pedestrian||a.footway||"", city=a.city||a.town||a.municipality||a.county||"";
       // Subdivisions/villages are often tagged as neighbourhood, so they are never shown as the barangay.
-      const brgy=a.suburb||a.quarter||"";
+      let brgy=a.suburb||a.quarter||a.village||"";
+      if(!brgy){ // barangays are often missing from the street result, so ask for the area itself
+        try{ await new Promise(ok=>setTimeout(ok,1100));
+          const j2=await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo)).json(), a2=j2.address||{};
+          brgy=a2.suburb||a2.quarter||a2.village||(["suburb","quarter","village","city_district","neighbourhood"].includes(j2.addresstype)?j2.name:"")||""; }catch{} }
+      const bg=brgy&&brgy!==city?(/^(brgy|barangay)/i.test(brgy)?brgy:"Brgy. "+brgy):"";
       const parts=good
-        ?[[a.house_number,road].filter(Boolean).join(" "),brgy&&brgy!==city?brgy:"",city,a.state,a.postcode]
-        :[road,city,a.postcode];
+        ?[[a.house_number,road].filter(Boolean).join(" "),bg,city,a.state,a.postcode]
+        :[road,bg,city,a.state,a.postcode];
       let t=parts.filter(Boolean).join(", ").slice(0,200);
       if(!t) throw 0;
       try{ localStorage.setItem(key,t); }catch{}
