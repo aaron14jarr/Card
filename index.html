@@ -116,6 +116,8 @@ img.ld{background:rgba(128,128,128,.25);min-height:80px;min-width:60px;animation
 .live-fab{position:fixed;right:12px;bottom:18px;z-index:55;padding:8px 13px;border-radius:99px;border:1px solid #d9b26f;background:#0b1220;color:#fff;font-size:13px;opacity:var(--fab,.4);transition:opacity .2s}
 .live-fab:active,.live-fab:focus{opacity:1}
 .live-bar{opacity:.85}
+.ldot{width:22px;height:22px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.5),0 2px 8px rgba(0,0,0,.5);transition:transform .2s}.ldot.pick{transform:scale(1.2)}.ldot.old{background:#94a3b8;box-shadow:none}
+.leaflet-container{font:12px system-ui,sans-serif}
 </style>
 </head>
 <body>
@@ -225,6 +227,7 @@ if (DEMO) {
     watchLive(f){ const t=setInterval(async()=>f(Object.entries((await get("live"))||{}).map(([id,x])=>({id,...x}))),2000); return ()=>clearInterval(t); },
     async rememberPerson(v){ if(!farEnough(v)) return; const m=(await get("people"))||{}, k=personKey(v); saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
     async testPeople(){ return true; },
+    async deletePeople(keys){ const m=(await get("people"))||{}; keys.forEach(k=>delete m[k]); await set("people",m); },
     async loadPeople(){ return Object.entries((await get("people"))||{}).map(([key,x])=>({key,...x})); },
     async loadGate(){ return {locked:!!(await get("locked")), visits:(await get("visits"))||[], blocked:Object.entries((await get("blocked"))||{}).map(([id,v])=>({id,...v}))}; },
     async setBlock(id,device,on){ const m=(await get("blocked"))||{}; if(on) m[id]={device,at:Date.now()}; else delete m[id]; await set("blocked",m); gateCb(); },
@@ -266,6 +269,7 @@ if (DEMO) {
     stopLive:id=>F.deleteDoc(F.doc(db,"live",id)),
     watchLive(f,fail){ return F.onSnapshot(F.collection(db,"live"),q=>f(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():Date.now()}))),fail); },
     async rememberPerson(v){ if(!farEnough(v)) return; const k=personKey(v); if(seenPeople.has(k)) return; saveSpot(v); const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
+    async deletePeople(keys){ for(let i=0;i<keys.length;i+=400){ const w=F.writeBatch(db); keys.slice(i,i+400).forEach(k=>w.delete(F.doc(db,"people",k))); await w.commit(); } },
     async testPeople(){ const r=F.doc(db,"people","test_"+Date.now()); await F.setDoc(r,{id:"test",device:"test",city:"",page:"",at:F.serverTimestamp()}); await F.deleteDoc(r); return true; },
     async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>({key:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():0})); },
     async loadGate(withVisits){
@@ -1159,7 +1163,7 @@ function visitRow(x){
     h("div",{className:"tools"},(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
-let LIVE={sat:true,on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
+let LIVE={sat:true,follow:true,markers:{},on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
 const agoText=s=>s<60?s+"s ago":Math.round(s/60)+" min ago";
 function liveRows(){
   const names=draft.deviceNames||{}, tags=draft.deviceTags||{}, now=Date.now();
@@ -1170,20 +1174,53 @@ function liveRows(){
       h("div",{className:"tools"},h("button",{className:LIVE.sel===x.id?"":"ghost",onclick:()=>{ LIVE.sel=x.id; drawLive(); }},"Show here"),
         h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng,target:"_blank",rel:"noopener"},"📍 Open in Maps"),stale&&h("button",{className:"danger",onclick:()=>store.stopLive(x.id).then(()=>{ LIVE.data=LIVE.data.filter(y=>y.id!==x.id); drawLive(); }).catch(()=>{})},"Remove"))); });
   const c=LIVE.data.find(x=>x.id===LIVE.sel)||LIVE.data[0];
-  if(c){ const sat=LIVE.sat!==false, url="https://maps.google.com/maps?q="+c.lat+","+c.lng+"&z=18&t="+(sat?"k":"m")+"&output=embed&hl=en";
-    if(!LIVE.frame) LIVE.frame=h("iframe",{title:"Live location map",allow:"fullscreen",referrerpolicy:"no-referrer",style:"width:100%;height:320px;border:0;border-radius:12px;display:block"});
-    if(LIVE.frame.getAttribute("src")!==url) LIVE.frame.setAttribute("src",url);
+  if(c){ const sat=LIVE.sat!==false;
     rows.push(h("div",{className:"tools",style:"margin-top:8px"},
       h("button",{className:sat?"":"ghost",onclick:()=>{ LIVE.sat=true; drawLive(); }},"🛰 Satellite"),
       h("button",{className:sat?"ghost":"",onclick:()=>{ LIVE.sat=false; drawLive(); }},"🗺 Map"),
-      h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+c.lat+","+c.lng,target:"_blank",rel:"noopener"},"Open full screen")),LIVE.frame,
-      h("p",{className:"hint"},"Drag and pinch to move around. The pin is their last spot."));
+      h("button",{className:LIVE.follow===false?"ghost":"",onclick:()=>{ LIVE.follow=LIVE.follow===false; drawLive(); }},LIVE.follow===false?"Follow: off":"📍 Following"),
+      h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+c.lat+","+c.lng,target:"_blank",rel:"noopener"},"Open in Google Maps")));
+    if(!LIVE.mapEl) LIVE.mapEl=h("div",{style:"width:100%;height:340px;border-radius:12px;margin:8px 0;background:#1e293b;position:relative;z-index:0"});
+    rows.push(LIVE.mapEl, h("p",{className:"hint"},"The blue dot moves as the visitor moves (the circle is how exact the phone says it is). Drag to look around; tap the dot to open Google Maps."));
   }
   return rows;
 }
-function drawLive(){ const el=document.getElementById("livepanel"); if(el) el.replaceChildren(...liveRows()); }
+const LEAF="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/";
+let leafP=null;
+const loadLeaflet=()=>leafP=leafP||new Promise((ok,no)=>{ if(window.L) return ok(window.L);
+  document.head.append(h("link",{rel:"stylesheet",href:LEAF+"leaflet.css"}));
+  const t=h("script",{src:LEAF+"leaflet.js",onload:()=>ok(window.L),onerror:()=>{ leafP=null; no(new Error("map failed to load")); }}); document.head.append(t); });
+async function updateMap(){
+  const c=LIVE.data.find(x=>x.id===LIVE.sel)||LIVE.data[0]; if(!c||!LIVE.mapEl||!LIVE.on) return;
+  let L; try{ L=await loadLeaflet(); }catch{ LIVE.mapEl.textContent="Could not load the map. Use Open in Google Maps."; LIVE.mapEl.style.cssText+=";color:#fff;display:grid;place-items:center;text-align:center;padding:12px"; return; }
+  if(!LIVE.mapEl||!LIVE.on) return;
+  const sat=LIVE.sat!==false;
+  if(!LIVE.map||LIVE.map._container!==LIVE.mapEl){
+    LIVE.map=L.map(LIVE.mapEl,{zoomControl:true,attributionControl:true}).setView([c.lat,c.lng],18); LIVE.markers={}; LIVE.layer=null; LIVE.layerSat=null; LIVE.last=null;
+    LIVE.map.on("dragstart",()=>{ if(LIVE.follow!==false){ LIVE.follow=false; drawLive(); } });
+  }
+  const M=LIVE.map; M.invalidateSize();
+  if(LIVE.layerSat!==sat){ LIVE.layer&&M.removeLayer(LIVE.layer);
+    LIVE.layer=sat?L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Imagery © Esri"})
+      :L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"});
+    LIVE.layer.addTo(M); LIVE.layerSat=sat; }
+  const now=Date.now(), seen=new Set();
+  for(const x of LIVE.data){ seen.add(x.id); const stale=now-x.at>120000, pos=[x.lat,x.lng], pick=x.id===c.id;
+    let m=LIVE.markers[x.id];
+    if(!m){ m=LIVE.markers[x.id]={dot:L.marker(pos,{icon:L.divIcon({className:"",html:'<div class="ldot"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(M),
+      ring:L.circle(pos,{radius:x.acc||20,weight:1,color:"#38bdf8",fillColor:"#38bdf8",fillOpacity:.15}).addTo(M)};
+      m.dot.on("click",()=>window.open("https://www.google.com/maps/search/?api=1&query="+m.dot.getLatLng().lat+","+m.dot.getLatLng().lng,"_blank","noopener")); }
+    m.dot.setLatLng(pos); m.ring.setLatLng(pos).setRadius(Math.max(5,x.acc||20));
+    const el=m.dot.getElement(); if(el) el.firstChild.className="ldot"+(stale?" old":"")+(pick?" pick":"");
+  }
+  for(const id of Object.keys(LIVE.markers)) if(!seen.has(id)){ M.removeLayer(LIVE.markers[id].dot); M.removeLayer(LIVE.markers[id].ring); delete LIVE.markers[id]; }
+  const key=c.id; 
+  if(LIVE.last!==key){ M.setView([c.lat,c.lng],Math.max(M.getZoom(),17)); LIVE.last=key; }
+  else if(LIVE.follow!==false) M.panTo([c.lat,c.lng],{animate:true,duration:.6});
+}
+function drawLive(){ const el=document.getElementById("livepanel"); if(el){ el.replaceChildren(...liveRows()); updateMap(); } }
 function liveToggle(){
-  if(LIVE.unsub){ LIVE.unsub(); LIVE.unsub=null; clearInterval(LIVE.tick); LIVE.on=false; LIVE.data=[]; LIVE.frame=null; renderEditor(); return; }
+  if(LIVE.unsub){ LIVE.unsub(); LIVE.unsub=null; clearInterval(LIVE.tick); LIVE.on=false; LIVE.data=[]; try{ LIVE.map?.remove(); }catch{} LIVE.map=null; LIVE.mapEl=null; LIVE.markers={}; renderEditor(); return; }
   LIVE.on=true; LIVE.err="";
   LIVE.unsub=store.watchLive(all=>{ const d=all.filter(x=>Date.now()-x.at<864e5); all.filter(x=>Date.now()-x.at>=864e5).forEach(x=>store.stopLive(x.id).catch(()=>{})); LIVE.data=d; if(!d.some(x=>x.id===LIVE.sel)) LIVE.sel=d[0]?.id||""; drawLive(); },e=>{ LIVE.err=e.code||e.message; LIVE.unsub=null; clearInterval(LIVE.tick); LIVE.on=false; renderEditor(); });
   LIVE.tick=setInterval(drawLive,10000); renderEditor();
@@ -1200,17 +1237,20 @@ async function testPeople(){ PP.test="Testing…"; renderEditor(); try{ await st
 async function loadPeople(){ PP.busy=true; PP.err=""; renderEditor(); try{ PP.data=await store.loadPeople(); }catch(e){ PP.err=e.code||e.message; } PP.busy=false; renderEditor(); }
 function peopleSection(){
   const D=PP.data, names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{};
-  const kids=[h("p",{className:"hint"},"Keeps one saved copy of each visitor's device and place, and adds another when their place changes. These are not deleted automatically, so they don't get lost in the visit log."),
+  const kids=[h("p",{className:"hint"},"Keeps one saved copy of each visitor's device, and adds another when they are more than 1 km from their last saved spot. These are not deleted automatically. Delete any you don't want to keep."),
     h("button",{className:"wide",onclick:loadPeople},PP.busy?"Loading…":D?"↻ Refresh saved visitors":"Load saved visitors"),
     h("button",{className:"ghost wide",onclick:testPeople},"Test saving"), PP.test&&h("p",{className:"hint"},PP.test)];
   if(PP.err) kids.push(h("p",{className:"hint"},"Could not load ("+PP.err+"). Add the people rule in Firestore, then try again."));
   if(D){
-    const list=h("div"), draw=()=>{ const q=PP.q.trim().toLowerCase();
+    const list=h("div"), cnt=h("p",{className:"hint"}), draw=()=>{ cnt.textContent=D.length+" saved from "+new Set(D.map(x=>x.id)).size+" devices."; const q=PP.q.trim().toLowerCase();
       const rows=D.filter(x=>!q||[names[x.id],tags[x.id],x.device,x.city].join(" ").toLowerCase().includes(q))
         .sort((a,b)=>String(names[a.id]||a.device).toLowerCase().localeCompare(String(names[b.id]||b.device).toLowerCase())||b.at-a.at);
-      list.replaceChildren(...(rows.length?rows.map(x=>visitRow({...x,city:(x.city||"")+(x.gps?" @"+x.gps:""),mapq:String(x.city||"").split(" · ")[0],page:"first seen"+(x.page?" on "+x.page:"")})):[h("p",{},"No matches.")])); };
+      const gone=async keys=>{ try{ await store.deletePeople(keys); PP.data=PP.data.filter(y=>!keys.includes(y.key)); D.splice(0,D.length,...PP.data); draw(); }catch(e){ alert("Could not delete ("+(e.code||e.message)+")."); } };
+      list.replaceChildren(...(rows.length?[...rows.map(x=>{ const el=visitRow({...x,city:(x.city||"")+(x.gps?" @"+x.gps:""),mapq:String(x.city||"").split(" · ")[0],page:"first seen"+(x.page?" on "+x.page:"")});
+          el.querySelector(".tools")?.append(h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this saved visitor?")) gone([x.key]); }},"Delete")); return el; }),
+        h("button",{className:"danger wide",onclick:()=>{ if(confirm("Delete "+rows.length+" saved visitor"+(rows.length===1?"":"s")+(q?" matching your search":"")+"? This cannot be undone.")) gone(rows.map(x=>x.key)); }},q?"Delete all "+rows.length+" shown":"Delete all "+rows.length)]:[h("p",{},"No matches.")])); };
     draw();
-    kids.push(h("p",{className:"hint"},D.length+" saved from "+new Set(D.map(x=>x.id)).size+" devices."),
+    kids.push(cnt,
       h("label",{},"Search by name, device or place",h("input",{value:PP.q,oninput:e=>{ PP.q=e.target.value; draw(); }})), list);
   }
   return sec("people","🧑‍🤝‍🧑","Saved visitors","One copy per device and place",D?D.length:"",...kids);
@@ -1348,7 +1388,7 @@ function renderEditor(){
       h("button",{id:"pubbtn",onclick:save},"Publish"),
       h("button",{className:"ghost",onclick:async()=>{ if(confirm("Log out? Unpublished changes are lost.")){ discard(); dropDraft(); editing=false; draft=null; await store.logout(); loggedIn=false; show(); scrollTo(0,0); } }},"Log out"))
   ].filter(Boolean));
-  scrollTo(0,y);
+  scrollTo(0,y); if(LIVE.on) setTimeout(updateMap,0);
 }
 
 const looksLikeCard = n => {
