@@ -223,7 +223,7 @@ if (DEMO) {
     async pushLive(v){ const m=(await get("live"))||{}; m[v.id]={...v,at:Date.now()}; await set("live",m); },
     async stopLive(id){ const m=(await get("live"))||{}; delete m[id]; await set("live",m); },
     watchLive(f){ const t=setInterval(async()=>f(Object.entries((await get("live"))||{}).map(([id,x])=>({id,...x}))),2000); return ()=>clearInterval(t); },
-    async rememberPerson(v){ const m=(await get("people"))||{}, k=peopleKey(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
+    async rememberPerson(v){ if(!farEnough(v)) return; const m=(await get("people"))||{}, k=personKey(v); saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
     async testPeople(){ return true; },
     async loadPeople(){ return Object.entries((await get("people"))||{}).map(([key,x])=>({key,...x})); },
     async loadGate(){ return {locked:!!(await get("locked")), visits:(await get("visits"))||[], blocked:Object.entries((await get("blocked"))||{}).map(([id,v])=>({id,...v}))}; },
@@ -265,7 +265,7 @@ if (DEMO) {
     pushLive:v=>F.setDoc(F.doc(db,"live",v.id),{id:v.id,lat:v.lat,lng:v.lng,acc:Math.round(v.acc||0),at:F.serverTimestamp()}),
     stopLive:id=>F.deleteDoc(F.doc(db,"live",id)),
     watchLive(f,fail){ return F.onSnapshot(F.collection(db,"live"),q=>f(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():Date.now()}))),fail); },
-    async rememberPerson(v){ const k=peopleKey(v); if(seenPeople.has(k)) return; const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
+    async rememberPerson(v){ if(!farEnough(v)) return; const k=personKey(v); if(seenPeople.has(k)) return; saveSpot(v); const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
     async testPeople(){ const r=F.doc(db,"people","test_"+Date.now()); await F.setDoc(r,{id:"test",device:"test",city:"",page:"",at:F.serverTimestamp()}); await F.deleteDoc(r); return true; },
     async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>({key:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():0})); },
     async loadGate(withVisits){
@@ -311,6 +311,18 @@ if (DEMO) {
 /* ---------- uploaded pictures and files ("a:ID") ---------- */
 const gpsOf=c=>{ const m=String(c||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/); return m?m[1]+","+m[2]:""; };
 const peopleKey=v=>String(v.id||"")+"_"+placeOnly(v.city).toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40);
+/* a device is saved again only after it is more than 1 km from its last saved spot */
+const spotKey=id=>"lastSpot:"+id;
+function farEnough(v){
+  const g=gpsOf(v.city); if(!g) return true;
+  const [la,lo]=g.split(",").map(Number);
+  try{ const l=JSON.parse(localStorage.getItem(spotKey(v.id))||"null"); if(l){
+    const R=6371, r=Math.PI/180, a=Math.sin((la-l[0])*r/2)**2+Math.cos(l[0]*r)*Math.cos(la*r)*Math.sin((lo-l[1])*r/2)**2;
+    if(2*R*Math.asin(Math.sqrt(a))<1) return false; } }catch{}
+  return true;
+}
+const saveSpot=v=>{ const g=gpsOf(v.city); if(g) try{ localStorage.setItem(spotKey(v.id),JSON.stringify(g.split(",").map(Number))); }catch{} };
+const personKey=v=>{ const g=gpsOf(v.city); return g?String(v.id||"")+"_g"+g.split(",").map(n=>Math.round(+n*1000)).join("_"):peopleKey(v); };
 function placeOnly(c){ return String(c||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"").slice(0,80); }
 const seenPeople=(()=>{ try{ return new Set(JSON.parse(localStorage.getItem("seenPeople")||"[]")); }catch{ return new Set(); } })();
 const markSeen=k=>{ seenPeople.add(k); try{ localStorage.setItem("seenPeople",JSON.stringify([...seenPeople].slice(-50))); }catch{} };
@@ -665,7 +677,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 33"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 34"))
   ].filter(Boolean));
 }
 
@@ -1147,7 +1159,7 @@ function visitRow(x){
     h("div",{className:"tools"},(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
-let LIVE={on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
+let LIVE={sat:true,on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
 const agoText=s=>s<60?s+"s ago":Math.round(s/60)+" min ago";
 function liveRows(){
   const names=draft.deviceNames||{}, tags=draft.deviceTags||{}, now=Date.now();
@@ -1158,9 +1170,15 @@ function liveRows(){
       h("div",{className:"tools"},h("button",{className:LIVE.sel===x.id?"":"ghost",onclick:()=>{ LIVE.sel=x.id; drawLive(); }},"Show here"),
         h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng,target:"_blank",rel:"noopener"},"📍 Open in Maps"),stale&&h("button",{className:"danger",onclick:()=>store.stopLive(x.id).then(()=>{ LIVE.data=LIVE.data.filter(y=>y.id!==x.id); drawLive(); }).catch(()=>{})},"Remove"))); });
   const c=LIVE.data.find(x=>x.id===LIVE.sel)||LIVE.data[0];
-  if(c){ const url="https://www.openstreetmap.org/export/embed.html?bbox="+[c.lng-.004,c.lat-.003,c.lng+.004,c.lat+.003].join("%2C")+"&layer=mapnik&marker="+c.lat+"%2C"+c.lng;
-    if(!LIVE.frame) LIVE.frame=h("iframe",{style:"width:100%;height:260px;border:0;border-radius:12px;margin-top:8px"});
-    if(LIVE.frame.getAttribute("src")!==url) LIVE.frame.setAttribute("src",url); rows.push(LIVE.frame); }
+  if(c){ const sat=LIVE.sat!==false, url="https://maps.google.com/maps?q="+c.lat+","+c.lng+"&z=18&t="+(sat?"k":"m")+"&output=embed&hl=en";
+    if(!LIVE.frame) LIVE.frame=h("iframe",{title:"Live location map",allow:"fullscreen",referrerpolicy:"no-referrer",style:"width:100%;height:320px;border:0;border-radius:12px;display:block"});
+    if(LIVE.frame.getAttribute("src")!==url) LIVE.frame.setAttribute("src",url);
+    rows.push(h("div",{className:"tools",style:"margin-top:8px"},
+      h("button",{className:sat?"":"ghost",onclick:()=>{ LIVE.sat=true; drawLive(); }},"🛰 Satellite"),
+      h("button",{className:sat?"ghost":"",onclick:()=>{ LIVE.sat=false; drawLive(); }},"🗺 Map"),
+      h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+c.lat+","+c.lng,target:"_blank",rel:"noopener"},"Open full screen")),LIVE.frame,
+      h("p",{className:"hint"},"Drag and pinch to move around. The pin is their last spot."));
+  }
   return rows;
 }
 function drawLive(){ const el=document.getElementById("livepanel"); if(el) el.replaceChildren(...liveRows()); }
