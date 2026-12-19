@@ -113,7 +113,7 @@ img.ld{background:rgba(128,128,128,.25);min-height:80px;min-width:60px;animation
 .rough-mini{position:fixed;left:12px;bottom:14px;z-index:24;background:#d9b26f;color:#0b1220;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .steps{text-align:left;padding-left:22px}.steps li{margin:10px 0;font-size:16px}
 .live-bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;background:#0b1220;color:#fff;border:1px solid #d9b26f;font-size:14px}
-.live-fab{position:fixed;right:12px;bottom:18px;z-index:55;padding:8px 13px;border-radius:99px;border:1px solid #d9b26f;background:#0b1220;color:#fff;font-size:13px;opacity:.4;transition:opacity .2s}
+.live-fab{position:fixed;right:12px;bottom:18px;z-index:55;padding:8px 13px;border-radius:99px;border:1px solid #d9b26f;background:#0b1220;color:#fff;font-size:13px;opacity:var(--fab,.4);transition:opacity .2s}
 .live-fab:active,.live-fab:focus{opacity:1}
 .live-bar{opacity:.85}
 </style>
@@ -197,7 +197,7 @@ function publicCopy(d){
   const v=d.vis;
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
-    inquire:d.inquire||"", loc:{live:!!(d.loc&&d.loc.live),on:!d.loc||d.loc.on!==false,text:(d.loc&&d.loc.text)||"",mins:(d.loc&&d.loc.mins!==undefined&&d.loc.mins!=="")?Math.max(0,+d.loc.mins||0):10}, banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
+    inquire:d.inquire||"", loc:{live:!!(d.loc&&d.loc.live),fabOp:Math.min(100,Math.max(10,+(d.loc&&d.loc.fabOp)||40)),on:!d.loc||d.loc.on!==false,text:(d.loc&&d.loc.text)||"",mins:(d.loc&&d.loc.mins!==undefined&&d.loc.mins!=="")?Math.max(0,+d.loc.mins||0):10}, banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music, rev:d.rev||0,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -665,7 +665,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 30"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 33"))
   ].filter(Boolean));
 }
 
@@ -998,7 +998,7 @@ function newLink(){ const picked=new Set(), z=h("div",{className:"sheet"},h("div
   h("button",{className:"wide",onclick:()=>{ if(!picked.size) return alert("Pick at least one page."); z.remove(); createLink([...picked]); }},"Next"),h("button",{className:"ghost wide",onclick:()=>z.remove()},"Cancel"))); document.body.append(z); }
 function locSection(){ const L=draft.loc=draft.loc||{on:true,text:"",mins:10};
   return sec("loc","📍","Location and restart","Ask for location, and count a visit again after they've been away",L.on!==false?"On":"Off",
-    toggle(L,"on","Ask visitors for their location when the card opens"),toggle(L,"live","Let visitors choose to share their live location with me (they must agree and tap Start each time, for up to 1 hour)"),field(L,"text","Message on the screen (optional)","area"),field(L,"mins","Count a new visit after this many minutes away (0 = off)","number"),
+    toggle(L,"on","Ask visitors for their location when the card opens"),toggle(L,"live","Let visitors choose to share their live location with me (they must agree and tap Start each time)"),field(L,"fabOp","How visible the floating 📍 Live button is (10% faint to 100% solid)","range",{min:10,max:100,step:5,value:L.fabOp||40}),h("p",{className:"hint"},"The button shows to visitors on every page. You can also see it in Preview. Tap Publish to apply."),field(L,"text","Message on the screen (optional)","area"),field(L,"mins","Count a new visit after this many minutes away (0 = off)","number"),
     h("p",{className:"hint"},"Visitors see a Yes / ✕ screen on every visit until they press Yes. Their phone then asks them to allow location. A visitor who blocks it on the phone is not asked again. Tap Publish to apply.")); }
 let deferredInstall=null; addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredInstall=e; });
 function installBtn(){ if(matchMedia("(display-mode: standalone)").matches) return null;
@@ -1455,10 +1455,10 @@ function liveConsent(){
 }
 let liveFab=null;
 function syncLiveFab(d){
-  const want=!!(d&&d.loc&&d.loc.live&&!loggedIn&&!previewing&&navigator.geolocation);
+  const want=!!(d&&d.loc&&d.loc.live&&(previewing||!loggedIn)&&navigator.geolocation);
   if(!want){ liveFab?.remove(); liveFab=null; return; }
-  if(liveFab&&document.body.contains(liveFab)) return;
-  liveFab=h("button",{className:"live-fab","aria-label":"Share live location",onclick:liveConsent},"📍 Live"); liveFab.hidden=LV.watch!=null; document.body.append(liveFab);
+  if(liveFab&&document.body.contains(liveFab)){ liveFab.style.setProperty("--fab",(d.loc.fabOp||40)/100); return; }
+  liveFab=h("button",{className:"live-fab","aria-label":"Share live location",onclick:liveConsent},"📍 Live"); liveFab.style.setProperty("--fab",(d.loc.fabOp||40)/100); liveFab.hidden=LV.watch!=null; document.body.append(liveFab);
 }
 function approxCity(){
   const T=ms=>new Promise((_,no)=>setTimeout(no,ms)), ask=(u,f)=>Promise.race([fetch(u).then(r=>r.json()).then(f),T(4500)]).catch(()=>null);
