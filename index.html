@@ -682,7 +682,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 42"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 43"))
   ].filter(Boolean));
 }
 
@@ -1165,7 +1165,7 @@ function copyBtn(label,getText){
 }
 function addrLine(la,lo,acc){
   const good=acc!=null&&acc!==""&&+acc<=25, note=(acc?" (±"+acc+" m)":"")+(good?"":" · approximate");
-  const key="addr5:"+(good?"x:":"r:")+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
+  const key="addr6:"+(good?"x:":"r:")+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
   let c=null; try{ c=localStorage.getItem(key); }catch{}
   if(c){ el.textContent="🏠 "+c+note; el._t=c; return el; }
   el.textContent="🏠 Looking up address…";
@@ -1173,17 +1173,34 @@ function addrLine(la,lo,acc){
     try{
       const r=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom="+(good?18:16)+"&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo);
       const j=await r.json(), a=j.address||{};
-      const road=a.road||a.pedestrian||a.footway||"", city=a.city||a.town||a.municipality||a.county||"";
+      const T=(u,ms=8000)=>Promise.race([fetch(u).then(x=>x.json()),new Promise((_,no)=>setTimeout(no,ms))]).catch(()=>null);
+      const rad=Math.max(35,Math.min(120,(+acc||60)*1.5)), hn=good?20:0;
+      const [ph,ov]=await Promise.all([
+        T("https://photon.komoot.io/reverse?lang=en&lat="+la+"&lon="+lo),
+        T("https://overpass-api.de/api/interpreter?data="+encodeURIComponent('[out:json][timeout:8];(way(around:'+rad+','+la+','+lo+')[highway][name];'+(hn?'nwr(around:'+hn+','+la+','+lo+')["addr:housenumber"];':'')+');out tags geom 40;'))
+      ]);
+      const pp=(ph&&ph.features&&ph.features[0]&&ph.features[0].properties)||{};
+      // nearest named street and nearest numbered building from OpenStreetMap's own data
+      const k=Math.cos(la*Math.PI/180), X=g=>(g.lon-lo)*111320*k, Y=g=>(g.lat-la)*110540;
+      const segD=(p,q)=>{ const ax=X(p),ay=Y(p),bx=X(q),by=Y(q),dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l)):0; return Math.hypot(ax+t*dx,ay+t*dy); };
+      let ovRoad="",ovD=1e9,ovNum="",numD=1e9;
+      for(const e of (ov&&ov.elements)||[]){ const tg=e.tags||{}, gm=e.geometry||(e.lat!=null?[{lat:e.lat,lon:e.lon}]:[]);
+        if(!gm.length) continue; let d=1e9; if(gm.length===1) d=Math.hypot(X(gm[0]),Y(gm[0])); else for(let i=1;i<gm.length;i++) d=Math.min(d,segD(gm[i-1],gm[i]));
+        if(tg.highway&&tg.name&&d<ovD){ ovD=d; ovRoad=tg.name; }
+        if(tg["addr:housenumber"]&&d<numD&&d<=hn){ numD=d; ovNum=tg["addr:housenumber"]; } }
+      const road=a.road||a.pedestrian||a.footway||ovRoad||pp.street||"", city=a.city||a.town||a.municipality||a.county||pp.city||pp.county||"";
+      const house=a.house_number||ovNum||(good?pp.housenumber:"")||"";
       // Subdivisions/villages are often tagged as neighbourhood, so they are never shown as the barangay.
-      let brgy=a.suburb||a.quarter||a.village||"";
+      let brgy=a.suburb||a.quarter||a.village||pp.district||"";
       if(!brgy){ // barangays are often missing from the street result, so ask for the area itself
         try{ await new Promise(ok=>setTimeout(ok,1100));
           const j2=await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo)).json(), a2=j2.address||{};
           brgy=a2.suburb||a2.quarter||a2.village||(["suburb","quarter","village","city_district","neighbourhood"].includes(j2.addresstype)?j2.name:"")||""; }catch{} }
       const bg=brgy&&brgy!==city?(/^(brgy|barangay)/i.test(brgy)?brgy:"Brgy. "+brgy):"";
+      const prov=a.state||pp.state||"", zip=a.postcode||pp.postcode||"";
       const parts=good
-        ?[[a.house_number,road].filter(Boolean).join(" "),bg,city,a.state,a.postcode]
-        :[road,bg,city,a.state,a.postcode];
+        ?[[house,road].filter(Boolean).join(" "),bg,city,prov,zip]
+        :[road,bg,city,prov,zip];
       let t=parts.filter(Boolean).join(", ").slice(0,200);
       if(!t) throw 0;
       try{ localStorage.setItem(key,t); }catch{}
