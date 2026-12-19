@@ -225,7 +225,7 @@ if (DEMO) {
     async pushLive(v){ const m=(await get("live"))||{}; m[v.id]={...v,at:Date.now()}; await set("live",m); },
     async stopLive(id){ const m=(await get("live"))||{}; delete m[id]; await set("live",m); },
     watchLive(f){ const t=setInterval(async()=>f(Object.entries((await get("live"))||{}).map(([id,x])=>({id,...x}))),2000); return ()=>clearInterval(t); },
-    async rememberPerson(v){ if(!farEnough(v)) return; const m=(await get("people"))||{}, k=personKey(v); saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
+    async rememberPerson(v){ const near=!farEnough(v), m=(await get("people"))||{}, k=near?lastKey(v):personKey(v); if(near&&m[k]) return; if(!near) saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
     async testPeople(){ return true; },
     async deletePeople(keys){ const m=(await get("people"))||{}; keys.forEach(k=>delete m[k]); await set("people",m); },
     async loadPeople(){ return Object.entries((await get("people"))||{}).map(([key,x])=>({key,...x})); },
@@ -268,7 +268,7 @@ if (DEMO) {
     pushLive:v=>F.setDoc(F.doc(db,"live",v.id),{id:v.id,lat:v.lat,lng:v.lng,acc:Math.round(v.acc||0),at:F.serverTimestamp()}),
     stopLive:id=>F.deleteDoc(F.doc(db,"live",id)),
     watchLive(f,fail){ return F.onSnapshot(F.collection(db,"live"),q=>f(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():Date.now()}))),fail); },
-    async rememberPerson(v){ if(!farEnough(v)) return; const k=personKey(v); if(seenPeople.has(k)) return; saveSpot(v); const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
+    async rememberPerson(v){ const far=farEnough(v), k=far?personKey(v):lastKey(v); if(far) saveSpot(v); const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
     async deletePeople(keys){ for(let i=0;i<keys.length;i+=400){ const w=F.writeBatch(db); keys.slice(i,i+400).forEach(k=>w.delete(F.doc(db,"people",k))); await w.commit(); } },
     async testPeople(){ const r=F.doc(db,"people","test_"+Date.now()); await F.setDoc(r,{id:"test",device:"test",city:"",page:"",at:F.serverTimestamp()}); await F.deleteDoc(r); return true; },
     async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>({key:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():0})); },
@@ -317,6 +317,7 @@ const gpsOf=c=>{ const m=String(c||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/); ret
 const peopleKey=v=>String(v.id||"")+"_"+placeOnly(v.city).toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40);
 /* a device is saved again only after it is more than 1 km from its last saved spot */
 const spotKey=id=>"lastSpot:"+id;
+function lastKey(v){ try{ const l=JSON.parse(localStorage.getItem(spotKey(v.id))||"null"); if(l) return String(v.id||"")+"_g"+Math.round(l[0]*1000)+"_"+Math.round(l[1]*1000); }catch{} return personKey(v); }
 function farEnough(v){
   const g=gpsOf(v.city); if(!g) return true;
   const [la,lo]=g.split(",").map(Number);
