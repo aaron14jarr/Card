@@ -112,6 +112,10 @@ img.ld{background:rgba(128,128,128,.25);min-height:80px;min-width:60px;animation
 .rough>div{flex:1;font-size:14px}.rough button{background:#0b1220;color:#fff}.rough .rough-x{background:transparent;color:#0b1220;padding:4px 8px}
 .rough-mini{position:fixed;left:12px;bottom:14px;z-index:24;background:#d9b26f;color:#0b1220;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .steps{text-align:left;padding-left:22px}.steps li{margin:10px 0;font-size:16px}
+.live-bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;background:#0b1220;color:#fff;border:1px solid #d9b26f;font-size:14px}
+.live-fab{position:fixed;right:12px;bottom:18px;z-index:55;padding:8px 13px;border-radius:99px;border:1px solid #d9b26f;background:#0b1220;color:#fff;font-size:13px;opacity:.4;transition:opacity .2s}
+.live-fab:active,.live-fab:focus{opacity:1}
+.live-bar{opacity:.85}
 </style>
 </head>
 <body>
@@ -193,7 +197,7 @@ function publicCopy(d){
   const v=d.vis;
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
-    inquire:d.inquire||"", loc:{on:!d.loc||d.loc.on!==false,text:(d.loc&&d.loc.text)||"",mins:(d.loc&&d.loc.mins!==undefined&&d.loc.mins!=="")?Math.max(0,+d.loc.mins||0):10}, banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
+    inquire:d.inquire||"", loc:{live:!!(d.loc&&d.loc.live),on:!d.loc||d.loc.on!==false,text:(d.loc&&d.loc.text)||"",mins:(d.loc&&d.loc.mins!==undefined&&d.loc.mins!=="")?Math.max(0,+d.loc.mins||0):10}, banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music, rev:d.rev||0,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -216,7 +220,11 @@ if (DEMO) {
     watchGate(id,f){ gateCb=async()=>f(!!(await get("locked")), !!((await get("blocked"))||{})[id]); gateCb(); },
     async setLock(v){ await set("locked",v); gateCb(); },
     async logVisit(v){ await set("visits",[{...v,at:Date.now()},...((await get("visits"))||[])].slice(0,100)); await store.rememberPerson(v); },
-    async rememberPerson(v){ const m=(await get("people"))||{}, k=peopleKey(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now()}; await set("people",m); },
+    async pushLive(v){ const m=(await get("live"))||{}; m[v.id]={...v,at:Date.now()}; await set("live",m); },
+    async stopLive(id){ const m=(await get("live"))||{}; delete m[id]; await set("live",m); },
+    watchLive(f){ const t=setInterval(async()=>f(Object.entries((await get("live"))||{}).map(([id,x])=>({id,...x}))),2000); return ()=>clearInterval(t); },
+    async rememberPerson(v){ const m=(await get("people"))||{}, k=peopleKey(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
+    async testPeople(){ return true; },
     async loadPeople(){ return Object.entries((await get("people"))||{}).map(([key,x])=>({key,...x})); },
     async loadGate(){ return {locked:!!(await get("locked")), visits:(await get("visits"))||[], blocked:Object.entries((await get("blocked"))||{}).map(([id,v])=>({id,...v}))}; },
     async setBlock(id,device,on){ const m=(await get("blocked"))||{}; if(on) m[id]={device,at:Date.now()}; else delete m[id]; await set("blocked",m); gateCb(); },
@@ -254,7 +262,11 @@ if (DEMO) {
     },
     setLock:v=>F.setDoc(statusRef,{locked:v}),
     logVisit:v=>{ store.rememberPerson(v).catch(()=>{}); return F.addDoc(F.collection(db,"visits"),{...v,at:F.serverTimestamp()}); },
-    async rememberPerson(v){ const k=peopleKey(v); if(seenPeople.has(k)) return; const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp()}); markSeen(k); },
+    pushLive:v=>F.setDoc(F.doc(db,"live",v.id),{id:v.id,lat:v.lat,lng:v.lng,acc:Math.round(v.acc||0),at:F.serverTimestamp()}),
+    stopLive:id=>F.deleteDoc(F.doc(db,"live",id)),
+    watchLive(f,fail){ return F.onSnapshot(F.collection(db,"live"),q=>f(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():Date.now()}))),fail); },
+    async rememberPerson(v){ const k=peopleKey(v); if(seenPeople.has(k)) return; const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
+    async testPeople(){ const r=F.doc(db,"people","test_"+Date.now()); await F.setDoc(r,{id:"test",device:"test",city:"",page:"",at:F.serverTimestamp()}); await F.deleteDoc(r); return true; },
     async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>({key:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():0})); },
     async loadGate(withVisits){
       const ms=t=>t&&t.toMillis?t.toMillis():0;
@@ -297,6 +309,7 @@ if (DEMO) {
 }
 
 /* ---------- uploaded pictures and files ("a:ID") ---------- */
+const gpsOf=c=>{ const m=String(c||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/); return m?m[1]+","+m[2]:""; };
 const peopleKey=v=>String(v.id||"")+"_"+placeOnly(v.city).toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40);
 function placeOnly(c){ return String(c||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"").slice(0,80); }
 const seenPeople=(()=>{ try{ return new Set(JSON.parse(localStorage.getItem("seenPeople")||"[]")); }catch{ return new Set(); } })();
@@ -635,6 +648,7 @@ function showCard(d){
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   curCS=page?.cs||{}; curTL=!!page?.timeline; theme(page?.ownTheme?page.theme:d.theme); document.body.classList.toggle("pro",!!page?.pro);
+  syncLiveFab(d);
   if(!loggedIn && !previewing && (d===pub||d===linkPub)){ askGeo(d); logView(page?.name); if(roughNow) roughNote(); }
   const music=page?.music||"";
   const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
@@ -650,8 +664,8 @@ function showCard(d){
       onclick:()=>{current=i;history.replaceState(null,"","#"+slug(p.name));showCard(d);}},p.name))),
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
-    h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 29"))
+    h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 30"))
   ].filter(Boolean));
 }
 
@@ -984,7 +998,7 @@ function newLink(){ const picked=new Set(), z=h("div",{className:"sheet"},h("div
   h("button",{className:"wide",onclick:()=>{ if(!picked.size) return alert("Pick at least one page."); z.remove(); createLink([...picked]); }},"Next"),h("button",{className:"ghost wide",onclick:()=>z.remove()},"Cancel"))); document.body.append(z); }
 function locSection(){ const L=draft.loc=draft.loc||{on:true,text:"",mins:10};
   return sec("loc","📍","Location and restart","Ask for location, and count a visit again after they've been away",L.on!==false?"On":"Off",
-    toggle(L,"on","Ask visitors for their location when the card opens"),field(L,"text","Message on the screen (optional)","area"),field(L,"mins","Count a new visit after this many minutes away (0 = off)","number"),
+    toggle(L,"on","Ask visitors for their location when the card opens"),toggle(L,"live","Let visitors choose to share their live location with me (they must agree and tap Start each time, for up to 1 hour)"),field(L,"text","Message on the screen (optional)","area"),field(L,"mins","Count a new visit after this many minutes away (0 = off)","number"),
     h("p",{className:"hint"},"Visitors see a Yes / ✕ screen on every visit until they press Yes. Their phone then asks them to allow location. A visitor who blocks it on the phone is not asked again. Tap Publish to apply.")); }
 let deferredInstall=null; addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredInstall=e; });
 function installBtn(){ if(matchMedia("(display-mode: standalone)").matches) return null;
@@ -1130,21 +1144,53 @@ function visitRow(x){
   const names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
   const gps=String(x.city||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/), place=String(x.city||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"");
   return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,place&&(gps?(/^GPS location/.test(place)?"":"GPS: "):"near ")+place].filter(Boolean).join(" · "))),
-    h("div",{className:"tools"},gps&&h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
+    h("div",{className:"tools"},(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
-let PP={data:null,busy:false,err:"",q:""};
+let LIVE={on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
+const agoText=s=>s<60?s+"s ago":Math.round(s/60)+" min ago";
+function liveRows(){
+  const names=draft.deviceNames||{}, tags=draft.deviceTags||{}, now=Date.now();
+  if(!LIVE.on) return [h("p",{className:"hint"},"Not watching. Tap Start watching.")];
+  if(!LIVE.data.length) return [h("p",{className:"hint"},"Nobody is sharing right now.")];
+  const rows=LIVE.data.map(x=>{ const age=Math.max(0,Math.round((now-x.at)/1000)), stale=age>120, label=(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]||"Visitor "+String(x.id).slice(0,4));
+    return h("div",{className:"copy"},h("div",{},h("p",{},(stale?"⚪ ":"🟢 ")+label),h("small",{},(stale?"Sharing stopped · last known spot, ":"Live · updated ")+agoText(age)+" · accurate to about "+(x.acc||"?")+" m")),
+      h("div",{className:"tools"},h("button",{className:LIVE.sel===x.id?"":"ghost",onclick:()=>{ LIVE.sel=x.id; drawLive(); }},"Show here"),
+        h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng,target:"_blank",rel:"noopener"},"📍 Open in Maps"),stale&&h("button",{className:"danger",onclick:()=>store.stopLive(x.id).then(()=>{ LIVE.data=LIVE.data.filter(y=>y.id!==x.id); drawLive(); }).catch(()=>{})},"Remove"))); });
+  const c=LIVE.data.find(x=>x.id===LIVE.sel)||LIVE.data[0];
+  if(c){ const url="https://www.openstreetmap.org/export/embed.html?bbox="+[c.lng-.004,c.lat-.003,c.lng+.004,c.lat+.003].join("%2C")+"&layer=mapnik&marker="+c.lat+"%2C"+c.lng;
+    if(!LIVE.frame) LIVE.frame=h("iframe",{style:"width:100%;height:260px;border:0;border-radius:12px;margin-top:8px"});
+    if(LIVE.frame.getAttribute("src")!==url) LIVE.frame.setAttribute("src",url); rows.push(LIVE.frame); }
+  return rows;
+}
+function drawLive(){ const el=document.getElementById("livepanel"); if(el) el.replaceChildren(...liveRows()); }
+function liveToggle(){
+  if(LIVE.unsub){ LIVE.unsub(); LIVE.unsub=null; clearInterval(LIVE.tick); LIVE.on=false; LIVE.data=[]; LIVE.frame=null; renderEditor(); return; }
+  LIVE.on=true; LIVE.err="";
+  LIVE.unsub=store.watchLive(all=>{ const d=all.filter(x=>Date.now()-x.at<864e5); all.filter(x=>Date.now()-x.at>=864e5).forEach(x=>store.stopLive(x.id).catch(()=>{})); LIVE.data=d; if(!d.some(x=>x.id===LIVE.sel)) LIVE.sel=d[0]?.id||""; drawLive(); },e=>{ LIVE.err=e.code||e.message; LIVE.unsub=null; clearInterval(LIVE.tick); LIVE.on=false; renderEditor(); });
+  LIVE.tick=setInterval(drawLive,10000); renderEditor();
+}
+function liveSection(){
+  return sec("live","🛰️","Live map","Visitors who chose to share, as they move",LIVE.on?"On":"Off",
+    h("p",{className:"hint"},"Only visitors who tap Share live location and agree appear here. Turn on live sharing under Location and restart, then Publish. Their location updates about every 15 seconds while their page stays open, and stops after 1 hour or when they tap Stop."),
+    h("button",{className:LIVE.on?"danger wide":"wide",onclick:liveToggle},LIVE.on?"■ Stop watching":"▶ Start watching"),
+    LIVE.err&&h("p",{className:"hint"},"Could not watch ("+LIVE.err+"). Add the live rule in Firestore, then try again."),
+    h("div",{id:"livepanel"},...liveRows()));
+}
+let PP={data:null,busy:false,err:"",q:"",test:""};
+async function testPeople(){ PP.test="Testing…"; renderEditor(); try{ await store.testPeople(); PP.test="✅ Saving works. A visitor is saved after they answer or close the location question."; }catch(e){ PP.test="❌ Blocked ("+(e.code||e.message)+"). Publish the Firestore rules that include the people block, then test again."; } renderEditor(); }
 async function loadPeople(){ PP.busy=true; PP.err=""; renderEditor(); try{ PP.data=await store.loadPeople(); }catch(e){ PP.err=e.code||e.message; } PP.busy=false; renderEditor(); }
 function peopleSection(){
   const D=PP.data, names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{};
   const kids=[h("p",{className:"hint"},"Keeps one saved copy of each visitor's device and place, and adds another when their place changes. These are not deleted automatically, so they don't get lost in the visit log."),
-    h("button",{className:"wide",onclick:loadPeople},PP.busy?"Loading…":D?"↻ Refresh saved visitors":"Load saved visitors")];
+    h("button",{className:"wide",onclick:loadPeople},PP.busy?"Loading…":D?"↻ Refresh saved visitors":"Load saved visitors"),
+    h("button",{className:"ghost wide",onclick:testPeople},"Test saving"), PP.test&&h("p",{className:"hint"},PP.test)];
   if(PP.err) kids.push(h("p",{className:"hint"},"Could not load ("+PP.err+"). Add the people rule in Firestore, then try again."));
   if(D){
     const list=h("div"), draw=()=>{ const q=PP.q.trim().toLowerCase();
       const rows=D.filter(x=>!q||[names[x.id],tags[x.id],x.device,x.city].join(" ").toLowerCase().includes(q))
         .sort((a,b)=>String(names[a.id]||a.device).toLowerCase().localeCompare(String(names[b.id]||b.device).toLowerCase())||b.at-a.at);
-      list.replaceChildren(...(rows.length?rows.map(x=>visitRow({...x,page:"first seen"+(x.page?" on "+x.page:"")})):[h("p",{},"No matches.")])); };
+      list.replaceChildren(...(rows.length?rows.map(x=>visitRow({...x,city:(x.city||"")+(x.gps?" @"+x.gps:""),mapq:String(x.city||"").split(" · ")[0],page:"first seen"+(x.page?" on "+x.page:"")})):[h("p",{},"No matches.")])); };
     draw();
     kids.push(h("p",{className:"hint"},D.length+" saved from "+new Set(D.map(x=>x.id)).size+" devices."),
       h("label",{},"Search by name, device or place",h("input",{value:PP.q,oninput:e=>{ PP.q=e.target.value; draw(); }})), list);
@@ -1254,6 +1300,7 @@ function renderEditor(){
     usageSection(),
     visitorsSection(),
     peopleSection(),
+    liveSection(),
     ...[].concat(guardSection()),
     linksSection(),
     locSection(),
@@ -1373,6 +1420,46 @@ document.addEventListener("visibilitychange",()=>{
   const L=(pub&&pub.loc)||{}, mins=(L.mins===undefined||L.mins==="")?10:+L.mins;
   if(!hiddenAt||!(mins>0)||editing||previewing||loggedIn) return;
   if(Date.now()-hiddenAt>=mins*60000) restartVisit(); });
+let LV={watch:null,timer:null,last:0,pos:null,bar:null};
+const metres=(a,b)=>{ const R=6371000,t=x=>x*Math.PI/180,q=Math.sin(t(b.latitude-a.latitude)/2)**2+Math.cos(t(a.latitude))*Math.cos(t(b.latitude))*Math.sin(t(b.longitude-a.longitude)/2)**2; return 2*R*Math.asin(Math.sqrt(q)); };
+function stopLive(){ LV.wl?.release?.().catch(()=>{}); LV.wl=null; LV.awake=false; if(liveFab) liveFab.hidden=false; if(LV.watch!=null) navigator.geolocation.clearWatch(LV.watch); clearTimeout(LV.timer); LV.watch=null; LV.pos=null; LV.bar?.remove(); LV.bar=null; store.stopLive(myDevice).catch(()=>{}); }
+async function lockScreen(){ try{ if(navigator.wakeLock) LV.wl=await navigator.wakeLock.request("screen"); }catch{} }
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&LV.watch!=null&&LV.awake) lockScreen(); });
+function startLive(mins,awake){
+  if(LV.watch!=null) return;
+  LV.awake=!!awake; if(awake) lockScreen(); if(liveFab) liveFab.hidden=true;
+  LV.bar=h("div",{className:"live-bar"},h("span",{},"📍 Sharing your live location with the owner"),h("button",{onclick:stopLive},"Stop")); document.body.append(LV.bar);
+  LV.timer=setTimeout(stopLive,mins*60000);
+  LV.watch=navigator.geolocation.watchPosition(p=>{ const c=p.coords, now=Date.now(), moved=LV.pos?metres(LV.pos,c):999;
+    if(now-LV.last<15000||(moved<10&&now-LV.last<60000)) return;
+    LV.last=now; LV.pos={latitude:c.latitude,longitude:c.longitude}; store.pushLive({id:myDevice,lat:c.latitude,lng:c.longitude,acc:c.accuracy}).catch(()=>{}); },
+    e=>{ stopLive(); alert(e&&e.code===1?"Location is blocked on this phone, so nothing is shared.":"Could not get your location."); },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function helpSheet(){
+  const num=String(pub&&pub.phone||"").replace(/\D/g,""), z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) z.remove(); }},h("div",{},h("strong",{},"Share through an app instead"),
+    h("p",{},"These keep working when your screen is locked, and you choose how long:"),
+    h("p",{},"• Google Maps: tap your profile picture → Location sharing → New share."),h("p",{},"• WhatsApp or Messenger: open the chat → tap + → Location → Share live location."),
+    num&&h("a",{className:"btn wide",href:"https://wa.me/"+num,target:"_blank",rel:"noopener"},"Open a WhatsApp chat with the owner"),
+    h("button",{className:"ghost wide",onclick:()=>z.remove()},"Close")));
+  document.body.append(z);
+}
+function liveConsent(){
+  const keep=h("input",{type:"checkbox",checked:true}), z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) z.remove(); }},h("div",{},h("strong",{},"Share your live location?"),
+    h("p",{},"The owner will see where you are on a map while this page stays open. If you leave the page, lock your phone or close it, updates stop. If you don't tap one of the buttons below, nothing is shared."),
+    h("label",{style:"display:flex;gap:8px;align-items:center"},keep,"Keep my screen on while sharing (uses more battery)"),
+    h("p",{},"For how long?"),
+    h("div",{className:"tools"},[[15,"15 minutes"],[60,"1 hour"],[180,"3 hours"]].map(([m,t])=>h("button",{onclick:()=>{ z.remove(); startLive(m,keep.checked); }},t))),
+    h("button",{className:"ghost wide",onclick:()=>{ z.remove(); helpSheet(); }},"Share through Google Maps or WhatsApp instead"),
+    h("button",{className:"ghost wide",onclick:()=>z.remove()},"Not now")));
+  document.body.append(z);
+}
+let liveFab=null;
+function syncLiveFab(d){
+  const want=!!(d&&d.loc&&d.loc.live&&!loggedIn&&!previewing&&navigator.geolocation);
+  if(!want){ liveFab?.remove(); liveFab=null; return; }
+  if(liveFab&&document.body.contains(liveFab)) return;
+  liveFab=h("button",{className:"live-fab","aria-label":"Share live location",onclick:liveConsent},"📍 Live"); liveFab.hidden=LV.watch!=null; document.body.append(liveFab);
+}
 function approxCity(){
   const T=ms=>new Promise((_,no)=>setTimeout(no,ms)), ask=(u,f)=>Promise.race([fetch(u).then(r=>r.json()).then(f),T(4500)]).catch(()=>null);
   return cityAsk=cityAsk||Promise.all([
