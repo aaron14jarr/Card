@@ -225,7 +225,7 @@ if (DEMO) {
     async pushLive(v){ const m=(await get("live"))||{}; m[v.id]={...v,at:Date.now()}; await set("live",m); },
     async stopLive(id){ const m=(await get("live"))||{}; delete m[id]; await set("live",m); },
     watchLive(f){ const t=setInterval(async()=>f(Object.entries((await get("live"))||{}).map(([id,x])=>({id,...x}))),2000); return ()=>clearInterval(t); },
-    async rememberPerson(v){ const near=!farEnough(v), m=(await get("people"))||{}, k=near?lastKey(v):personKey(v); if(near&&m[k]) return; if(!near) saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
+    async rememberPerson(v){ const near=!farEnough(v), m=(await get("people"))||{}, k=near?lastKey(v):personKey(v); if(near&&m[k]){ m[k].last=Date.now(); m[k].n=(m[k].n||1)+1; await set("people",m); return; } if(!near) saveSpot(v); if(!m[k]) m[k]={id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:Date.now(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}; await set("people",m); },
     async testPeople(){ return true; },
     async deletePeople(keys){ const m=(await get("people"))||{}; keys.forEach(k=>delete m[k]); await set("people",m); },
     async loadPeople(){ return Object.entries((await get("people"))||{}).map(([key,x])=>({key,...x})); },
@@ -268,10 +268,10 @@ if (DEMO) {
     pushLive:v=>F.setDoc(F.doc(db,"live",v.id),{id:v.id,lat:v.lat,lng:v.lng,acc:Math.round(v.acc||0),at:F.serverTimestamp()}),
     stopLive:id=>F.deleteDoc(F.doc(db,"live",id)),
     watchLive(f,fail){ return F.onSnapshot(F.collection(db,"live"),q=>f(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():Date.now()}))),fail); },
-    async rememberPerson(v){ const far=farEnough(v), k=far?personKey(v):lastKey(v); if(far) saveSpot(v); const r=F.doc(db,"people",k); if(!(await F.getDoc(r)).exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); markSeen(k); },
+    async rememberPerson(v){ const far=farEnough(v), k=far?personKey(v):lastKey(v); if(far) saveSpot(v); const r=F.doc(db,"people",k); const sn=await F.getDoc(r); if(!sn.exists()) await F.setDoc(r,{id:v.id,device:v.device,city:placeOnly(v.city),page:v.page||"",at:F.serverTimestamp(),...(gpsOf(v.city)?{gps:gpsOf(v.city)}:{})}); else { try{ await F.updateDoc(r,{last:F.serverTimestamp(),n:(sn.data().n||1)+1}); }catch{} } markSeen(k); },
     async deletePeople(keys){ for(let i=0;i<keys.length;i+=400){ const w=F.writeBatch(db); keys.slice(i,i+400).forEach(k=>w.delete(F.doc(db,"people",k))); await w.commit(); } },
     async testPeople(){ const r=F.doc(db,"people","test_"+Date.now()); await F.setDoc(r,{id:"test",device:"test",city:"",page:"",at:F.serverTimestamp()}); await F.deleteDoc(r); return true; },
-    async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>({key:d.id,...d.data(),at:d.data().at&&d.data().at.toMillis?d.data().at.toMillis():0})); },
+    async loadPeople(){ const q=await F.getDocs(F.query(F.collection(db,"people"),F.orderBy("at","desc"),F.limit(500))); return q.docs.map(d=>{ const o=d.data(), ms=t=>t&&t.toMillis?t.toMillis():0; return {key:d.id,...o,at:ms(o.at),last:ms(o.last)}; }); },
     async loadGate(withVisits){
       const ms=t=>t&&t.toMillis?t.toMillis():0;
       const [st,v,bl]=await Promise.all([F.getDocFromServer(statusRef),
@@ -682,7 +682,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 35"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 38"))
   ].filter(Boolean));
 }
 
@@ -1157,11 +1157,39 @@ function usageSection(){
 }
 let VR={range:"week",view:"time",page:"",data:null,busy:false,err:""};
 async function loadVisits(){ VR.busy=true; VR.err=""; renderEditor(); try{ const g=await store.loadGate(true); VR.data=g.visits; guard=g; }catch(e){ VR.err=e.code||e.message; } VR.busy=false; renderEditor(); }
+let addrQ=Promise.resolve();
+function copyBtn(label,getText){
+  return h("button",{className:"ghost",onclick:async e=>{ const b=e.target, t=getText(); if(!t){ b.textContent="Not ready yet"; setTimeout(()=>b.textContent=label,1500); return; }
+    try{ await navigator.clipboard.writeText(t); }catch{ const a=document.createElement("textarea"); a.value=t; document.body.append(a); a.select(); try{ document.execCommand("copy"); }catch{} a.remove(); }
+    b.textContent="Copied ✓"; setTimeout(()=>b.textContent=label,1500); }},label);
+}
+function addrLine(la,lo){
+  const key="addr:"+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
+  let c=null; try{ c=localStorage.getItem(key); }catch{}
+  if(c){ el.textContent="🏠 "+c; el._t=c; return el; }
+  el.textContent="🏠 Looking up address…";
+  addrQ=addrQ.then(()=>new Promise(ok=>setTimeout(ok,1100))).then(async()=>{
+    try{
+      const r=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo);
+      const j=await r.json(), a=j.address||{};
+      const street=[a.house_number,a.road||a.pedestrian||a.footway].filter(Boolean).join(" ");
+      const brgy=a.suburb||a.neighbourhood||a.quarter||a.village||a.hamlet||"";
+      const city=a.city||a.town||a.municipality||a.county||"";
+      const parts=[street,brgy,a.city_district&&a.city_district!==brgy?a.city_district:"",city,a.state_district&&a.state_district!==city?a.state_district:"",a.state,a.postcode].filter(Boolean);
+      const t=(parts.length?parts.join(", "):(j.display_name||"")).slice(0,200);
+      if(!t) throw 0;
+      try{ localStorage.setItem(key,t); }catch{}
+      el.textContent="🏠 "+t; el._t=t;
+    }catch{ el.textContent="🏠 Address not available right now. Open in Maps shows the exact spot."; }
+  });
+  return el;
+}
 function visitRow(x){
   const names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
   const gps=String(x.city||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/), place=String(x.city||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"");
-  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,place&&(gps?(/^GPS location/.test(place)?"":"GPS: "):"near ")+place].filter(Boolean).join(" · "))),
-    h("div",{className:"tools"},(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
+  const adEl=gps?addrLine(gps[1],gps[2]):null;
+  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,place&&(gps?(/^GPS location/.test(place)?"":"GPS: "):"near ")+place].filter(Boolean).join(" · ")),adEl),
+    h("div",{className:"tools"},...(gps?[copyBtn("Copy address",()=>adEl._t),copyBtn("Copy coordinates",()=>gps[1]+", "+gps[2])]:[]),(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
 let LIVE={sat:true,follow:true,markers:{},on:false,data:[],sel:"",unsub:null,tick:null,err:"",frame:null};
@@ -1247,7 +1275,7 @@ function peopleSection(){
       const rows=D.filter(x=>!q||[names[x.id],tags[x.id],x.device,x.city].join(" ").toLowerCase().includes(q))
         .sort((a,b)=>String(names[a.id]||a.device).toLowerCase().localeCompare(String(names[b.id]||b.device).toLowerCase())||b.at-a.at);
       const gone=async keys=>{ try{ await store.deletePeople(keys); PP.data=PP.data.filter(y=>!keys.includes(y.key)); D.splice(0,D.length,...PP.data); draw(); }catch(e){ alert("Could not delete ("+(e.code||e.message)+")."); } };
-      list.replaceChildren(...(rows.length?[...rows.map(x=>{ const el=visitRow({...x,city:(x.city||"")+(x.gps?" @"+x.gps:""),mapq:String(x.city||"").split(" · ")[0],page:"first seen"+(x.page?" on "+x.page:"")});
+      list.replaceChildren(...(rows.length?[...rows.map(x=>{ const el=visitRow({...x,city:(x.city||"")+(x.gps?" @"+x.gps:""),mapq:String(x.city||"").split(" · ")[0],page:"first seen"+(x.page?" on "+x.page:"")+(x.last?" · last seen "+when(x.last):"")+(x.n>1?" · back "+(x.n-1)+"×":"")});
           el.querySelector(".tools")?.append(h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this saved visitor?")) gone([x.key]); }},"Delete")); return el; }),
         h("button",{className:"danger wide",onclick:()=>{ if(confirm("Delete "+rows.length+" saved visitor"+(rows.length===1?"":"s")+(q?" matching your search":"")+"? This cannot be undone.")) gone(rows.map(x=>x.key)); }},q?"Delete all "+rows.length+" shown":"Delete all "+rows.length)]:[h("p",{},"No matches.")])); };
     draw();
