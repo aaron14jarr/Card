@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="robots" content="noindex,nofollow">
 <title>John Aaron Resurreccion | Digital card</title>
 <meta property="og:type" content="website">
@@ -103,6 +105,9 @@ img.ld{background:rgba(128,128,128,.25);min-height:80px;min-width:60px;animation
 .status{background:var(--accent,#d9b26f);color:#0b1220;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;margin-bottom:12px;text-align:center}
 .cart{position:fixed;right:14px;bottom:14px;z-index:6;border-radius:99px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .tl{border-left:2px solid var(--accent,#d9b26f);margin-left:6px;padding-left:16px}.tli{position:relative;margin:0 0 16px}.tli::before{content:"";position:absolute;left:-23px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--accent,#d9b26f)}.tli b{display:block;font-size:12px;opacity:.7}
+.geo{position:fixed;inset:0;z-index:30;background:#0b1220;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+.geo>div{max-width:360px}.geo-pin{font-size:56px}.geo h1{color:#fff}
+.geo-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;background:rgba(255,255,255,.15);color:#fff}
 </style>
 </head>
 <body>
@@ -154,10 +159,11 @@ const newBlock = {
   heading:()=>({type:"heading",label:"New section",show:true}),
   showcase:()=>({type:"showcase",label:"",cover:"",note:"",imgs:[],files:[],show:true}),
   cert:()=>({type:"cert",label:"",issuer:"",year:"",img:"",show:true}),
-  event:()=>({type:"event",label:"",date:"",place:"",note:"",show:true})
+  event:()=>({type:"event",label:"",date:"",place:"",note:"",show:true}),
+  ref:()=>({type:"ref",name:"",role:"",org:"",phone:"",email:"",show:true})
 };
 const typeNames = {subject:"School subject",about:"About me",biz:"Work and business info",emergency:"Emergency contact",hobbies:"Hobbies and interests",skills:"Skills, tools and languages",stats:"Physical stats",info:"School, work or business details",game:"Game account",gallery:"Photo gallery",link:"Social / app / website link",contact:"Phone, email or address",bank:"Bank or e-wallet + QR",
-  file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title",showcase:"Products or portfolio item",cert:"Certificate or award",event:"Event"};
+  file:"File (PDF, Word, PPT, Excel)",media:"TikTok, YouTube or Spotify",photo:"Photo",text:"Text",heading:"Section title",showcase:"Products or portfolio item",cert:"Certificate or award",event:"Event",ref:"Reference"};
 
 const defaults = () => ({
   name:"Your Name", phone:"", email:"", title:"Your title or school", bio:"A short intro about you.", photo:"",
@@ -183,7 +189,7 @@ function publicCopy(d){
   const v=d.vis;
   return {
     name:v.name?d.name:"", title:v.title?d.title:"", bio:v.bio?d.bio:"", photo:v.photo?d.photo:"", photoFull:v.photo?d.photoFull||"":"",
-    inquire:d.inquire||"", banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
+    inquire:d.inquire||"", loc:{on:!d.loc||d.loc.on!==false,text:(d.loc&&d.loc.text)||"",mins:(d.loc&&d.loc.mins!==undefined&&d.loc.mins!=="")?Math.max(0,+d.loc.mins||0):10}, banner:(d.banner&&d.banner.on&&d.banner.text)?{text:d.banner.text,until:d.banner.until||""}:null, phone:v.save?d.phone||"":"", email:v.save?d.email||"":"",
     vis:{...v}, theme:{...d.theme}, music:d.music, rev:d.rev||0,
     pages:d.pages.filter(p=>p.show).map(p=>({...p, theme:{...p.theme},
       blocks:p.blocks.filter(b=>b.show).map(b=>b.type==="bank"
@@ -217,7 +223,8 @@ if (DEMO) {
     getAsset:id=>get(id),
     usage:async()=>[],
     async getLink(id){ const m=(await get("links"))||{}; return m[id]?{id,...m[id]}:null; },
-    async saveLink(id,o){ const m=(await get("links"))||{}; m[id]=o; await set("links",m); },
+    async saveLink(id,o){ const m=(await get("links"))||{}; m[id]={...(m[id]||{}),...o}; await set("links",m); },
+    async bumpLink(id){ const m=(await get("links"))||{}; if(m[id]){ m[id].used=(m[id].used||0)+1; await set("links",m); } },
     async delLink(id){ const m=(await get("links"))||{}; delete m[id]; await set("links",m); },
     async loadLinks(){ return Object.entries((await get("links"))||{}).map(([id,v])=>({id,...v})); },
     async logLinkVisit(v){ await set("linkvisits",[{...v,at:Date.now()},...((await get("linkvisits"))||[])].slice(0,300)); },
@@ -250,7 +257,8 @@ if (DEMO) {
     },
     setBlock:(id,device,on)=>on?F.setDoc(F.doc(db,"blocked",id),{device,at:Date.now()}):F.deleteDoc(F.doc(db,"blocked",id)),
     getLink:id=>F.getDoc(F.doc(db,"links",id)).then(x=>x.exists()?{id,...x.data()}:null),
-    saveLink:(id,o)=>F.setDoc(F.doc(db,"links",id),o),
+    saveLink:(id,o)=>F.setDoc(F.doc(db,"links",id),o,{merge:true}),
+    bumpLink:id=>F.updateDoc(F.doc(db,"links",id),{used:F.increment(1)}),
     delLink:id=>F.deleteDoc(F.doc(db,"links",id)),
     async loadLinks(){ const q=await F.getDocs(F.collection(db,"links")); return q.docs.map(d=>({id:d.id,...d.data()})); },
     logLinkVisit:v=>F.addDoc(F.collection(db,"linkvisits"),{...v,at:F.serverTimestamp()}),
@@ -457,7 +465,7 @@ function zoom(src){
   const z=h("div",{className:"zoom",onclick:()=>z.remove()},h("img",{src,alt:""}),h("button",{},"Close"));
   document.body.append(z);
 }
-const GROUPS={cert:"Certificates",event:"Events",subject:"School subjects",emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
+const GROUPS={ref:"References",cert:"Certificates",event:"Events",subject:"School subjects",emergency:"Emergency contacts",link:"Socials",contact:"Contact",bank:"Banks and e-wallets",game:"Games",info:"Education and work",file:"Files",showcase:"Products and portfolio"};
 const BOX={cert:"shots",emergency:"box pair",link:"box soc",contact:"box pair",bank:"box tiles",game:"box tiles",showcase:"shots"};
 function styleBox(el,type){
   const t=SECTIONS.find(x=>x[3].includes(type))?.[0], c=curCS[t]; if(!c) return;
@@ -586,6 +594,8 @@ function blockView(b){
   if(b.type==="event" && b.label) return h("div",{style:"padding:6px 0"},h("small",{},"Event"),h("strong",{},b.label),
     b.date&&h("p",{},new Date(b.date).toLocaleString([],{dateStyle:"full",timeStyle:"short"})), b.place&&h("p",{},"📍 "+b.place), b.note&&h("p",{},b.note),
     b.date&&h("button",{onclick:()=>addToCalendar(b)},"📅 Add to my calendar"));
+  if(b.type==="ref" && b.name) return h("div",{style:"padding:6px 0"},h("strong",{},b.name),h("small",{},b.role||""),b.org&&h("p",{},b.org),
+    b.phone&&h("p",{},h("a",{href:"tel:"+b.phone.replace(/[^\d+]/g,"")},"📞 "+b.phone)),b.email&&h("p",{},h("a",{href:"mailto:"+b.email},"✉️ "+b.email)));
   if(b.type==="gallery" && b.imgs?.length) return true;
   if(b.type==="photo" && b.img) return true;
   if(b.type==="file" && (b.file||safeUrl(b.url))) return row(emoji("📄"), b.label||b.name||"File",
@@ -613,7 +623,7 @@ function showCard(d){
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   curCS=page?.cs||{}; curTL=!!page?.timeline; theme(page?.ownTheme?page.theme:d.theme); document.body.classList.toggle("pro",!!page?.pro);
-  if(!loggedIn && !previewing && (d===pub||d===linkPub)) logView(page?.name);
+  if(!loggedIn && !previewing && (d===pub||d===linkPub)){ askGeo(d); logView(page?.name); }
   const music=page?.music||"";
   const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
@@ -629,7 +639,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 21"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 22"))
   ].filter(Boolean));
 }
 
@@ -822,6 +832,7 @@ function blockEditor(b,i,arr){
         ...o.files.map((x,j)=>h("div",{className:"copy"},h("p",{},x.name),h("button",{className:"danger",onclick:()=>{o.files.splice(j,1);renderEditor();}},"Remove"))),
         h("button",{className:"danger",onclick:()=>{ if(confirm("Delete this folder?")){b.folders.splice(k,1);renderEditor();} }},"Delete folder"))),
       h("button",{className:"add",onclick:()=>{ const o={name:"",files:[]}; b.folders.push(o); opened.add(o); renderEditor(); }},"+ Add a folder")]; }
+  if(b.type==="ref") f=[field(b,"name","Name"),field(b,"role","Position"),field(b,"org","Company or school"),field(b,"phone","Phone","tel"),field(b,"email","Email","email")];
   if(b.type==="cert") f=[field(b,"label","Certificate or award"),field(b,"issuer","Given by (school, company…)"),field(b,"year","Year"),picture(b,"img","Photo or scan of it",1400,.85)];
   if(b.type==="event") f=[field(b,"label","Event (booth, deadline, meet-up)"),field(b,"date","Date and time","datetime-local"),field(b,"place","Place"),field(b,"note","Details","area")];
   if(b.type==="hobbies"||b.type==="skills") f=[field(b,"value","Separate with commas (e.g. Excel, Photography, English, Tagalog)","area")];
@@ -843,7 +854,7 @@ function sec(key,icon,title,desc,badge,...kids){
 }
 const SECTIONS=[["School subjects","📚","Subjects, folders and files",["subject"]],["About me","🪪","Age, birthday and more",["about"]],["Work and business info","💼","Skills, services, hours",["biz"]],["Links","🔗","Socials and websites",["link"]],["Contact details","📞","Numbers, email, address",["contact"]],["Payments","💳","GCash, banks and QR",["bank"]],
   ["Games","🎮","Game names and IDs",["game"]],["Products and portfolio","🛍️","Costing, products, projects, properties",["showcase"]],
-  ["Education and work","🎓","School, course, job, business",["info"]],["Certificates","🏅","Awards, training, certificates",["cert"]],["Events","📅","Booths, deadlines, meet-ups",["event"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
+  ["Education and work","🎓","School, course, job, business",["info"]],["Certificates","🏅","Awards, training, certificates",["cert"]],["Events","📅","Booths, deadlines, meet-ups",["event"]],["References","🤝","People who can vouch for you",["ref"]],["Gallery","🖼️","Your photos",["gallery","photo"]],
   ["Emergency contact","🚨","Who to call",["emergency"]],["Skills and languages","🛠️","Skills, tools, languages",["skills"]],["Hobbies and interests","⭐","What you like",["hobbies"]],["Physical stats","📏","Height, weight, blood type",["stats"]],
   ["Files","📄","Resume and documents",["file"]],["More","➕","Text, titles, videos",["text","heading","media"]]];
 const EXTRA_SITES=[["Grindr","grindr.com"],["Messenger","messenger.com"],["Shopee","shopee.ph"],["Lazada","lazada.com.ph"],["Pinterest","pinterest.com"],["Threads","threads.net"],["Twitch","twitch.tv"],["Reddit","reddit.com"],["Spotify","spotify.com"],["Messenger Lite","messenger.com"]];
@@ -887,7 +898,7 @@ function pageSections(p){
       h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>shiftSec(title,-1)},"↑ Move section up"),h("button",{className:"ghost",onclick:()=>shiftSec(title,1)},"↓ Move down"),
         draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>copySheet(p,types,title)},"📋 Copy to another page")), ...items,
       ...(types[0]==="link"?[button("a link",()=>pickPlatform(p))]
-        :types.filter(t=>t!=="photo").map(t=>button({subject:"a subject",about:"about me",biz:"work info",emergency:"an emergency contact",hobbies:"hobbies",skills:"skills and languages",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",cert:"a certificate",event:"an event",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
+        :types.filter(t=>t!=="photo").map(t=>button({subject:"a subject",about:"about me",biz:"work info",emergency:"an emergency contact",hobbies:"hobbies",skills:"skills and languages",stats:"physical stats",contact:"a number or email",bank:"a bank or e-wallet",game:"a game",showcase:"a product or project",cert:"a certificate",event:"an event",ref:"a reference",info:"school or work",gallery:"a gallery",file:"a file",text:"text",heading:"a section title",media:"a video or song"}[t],()=>add(p,t)))));
   }), hiddenSecs.length&&h("button",{className:"add wide",onclick:()=>addSecSheet(p,hiddenSecs)},"+ Add section")].filter(Boolean);
 }
 function addSecSheet(p,list){
@@ -911,7 +922,7 @@ function musicFields(obj){
 
 /* ---------- thumbnails, bin, search, links, banner, orders, pdf, calendar, month data ---------- */
 const norm=d=>JSON.stringify(d,(k,v)=>{ if(k==="cs"&&v&&typeof v==="object") v=Object.fromEntries(Object.entries(v).filter(([,c])=>c&&(c.color||c.img||c.blur)));
-  if(k==="banner"&&v&&!v.on&&!v.text&&!v.until) return undefined; if(v&&typeof v==="object"&&!Object.keys(v).length) return undefined; return v; });
+  if(k==="banner"&&v&&!v.on&&!v.text&&!v.until) return undefined; if(k==="loc"&&v&&v.on!==false&&!v.text&&(v.mins===undefined||+v.mins===10)) return undefined; if(v&&typeof v==="object"&&!Object.keys(v).length) return undefined; return v; });
 const isDirty=()=>{ try{ return norm(draft)!==norm(JSON.parse(cleanCopy||"null")); }catch{ return true; } };
 async function ensureThumbs(){ /* small previews, made when you publish */
   for(const p of draft.pages) for(const b of p.blocks){
@@ -933,12 +944,12 @@ function binSection(){ const bin=(draft.bin||[]).filter(x=>Date.now()-x.t<30*864
     ...(bin.length?bin.map(x=>h("div",{className:"copy"},h("div",{},h("p",{},(x.kind==="page"?"Page: ":"")+(x.item.name||x.item.label||x.item.bank||x.item.value||typeNames[x.item.type]||"Item")),h("small",{},new Date(x.t).toLocaleDateString()+(x.page?" · from "+x.page:""))),
       h("div",{className:"tools"},h("button",{onclick:()=>binRestore(x)},"Restore"),h("button",{className:"danger",onclick:()=>{ draft.bin=draft.bin.filter(y=>y!==x); renderEditor(); }},"Delete forever")))):[h("p",{},"Nothing here.")])); }
 function dashTools(){
-  const res=h("div",{}), all=()=>[...document.querySelectorAll("details.sec")];
+  const res=h("div",{}), inst=installBtn(), all=()=>[...document.querySelectorAll("details.sec")];
   const jump=d=>{ for(let e=d;e&&e!==app;e=e.parentElement) if(e.tagName==="DETAILS") e.open=true; d.scrollIntoView({behavior:"smooth",block:"start"}); };
   const q=h("input",{type:"search",placeholder:"🔍 Search (GCash, resume, keychains…)",oninput:e=>{ const s=e.target.value.trim().toLowerCase();
     res.replaceChildren(...(s?all().filter(d=>d.firstElementChild.textContent.toLowerCase().includes(s)).slice(0,8).map(d=>h("button",{className:"ghost wide",onclick:()=>jump(d)},d.firstElementChild.textContent.slice(0,60))):[])); }});
-  return h("div",{},h("p",{id:"dirtynote",className:"status",hidden:!isDirty()},"● You have changes visitors can't see yet. Tap Publish."),q,res,
-    h("div",{className:"tools"},[["🔗","Shared links"],["📈","Visitors"],["🛡️","Lock and visitors"],["📢","Status banner"],["🛍️","Products and portfolio"],["👤","Profile"],["🗑️","Bin"]].map(([i,t])=>h("button",{className:"ghost",onclick:()=>{ const d=all().find(x=>x.dataset.t===t); if(d) jump(d); }},i+" "+t))));
+  return h("div",{},h("p",{id:"dirtynote",className:"status",hidden:!isDirty()},"● You have changes visitors can't see yet. Tap Publish."),q,res,inst,
+    h("div",{className:"tools"},[["🔗","Shared links"],["📈","Visitors"],["🛡️","Lock and visitors"],["📢","Status banner"],["🛍️","Products and portfolio"],["📍","Location and restart"],["👤","Profile"],["🗑️","Bin"]].map(([i,t])=>h("button",{className:"ghost",onclick:()=>{ const d=all().find(x=>x.dataset.t===t); if(d) jump(d); }},i+" "+t))));
 }
 function bannerSection(){ const b=draft.banner=draft.banner||{on:false,text:"",until:""};
   return sec("banner","📢","Status banner","A line at the top of your card",b.on&&b.text?"On":"Off",
@@ -951,27 +962,45 @@ function linkSheet(l){ const u=linkUrl(l.id), z=h("div",{className:"sheet",oncli
   h("p",{},h("img",{alt:"QR code",width:200,height:200,src:"https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=10&data="+encodeURIComponent(u)})),h("p",{className:"hint"},u),
   h("button",{onclick:e=>copy(u,e.target)},"Copy link")," ",navigator.share&&h("button",{onclick:()=>navigator.share({url:u}).catch(()=>{})},"Send"),h("button",{className:"wide",onclick:()=>z.remove()},"Close"))); document.body.append(z); }
 async function createLink(ids){
-  const name=(prompt("Who is this link for? (e.g. Employer, Maria)")||"").trim(); if(!name) return;
+  const name=(prompt("Name this link (e.g. Card 1, Employer A, Maria)")||"").trim(); if(!name) return;
   const l={id:uid().slice(0,10),name:name.slice(0,40),pages:ids,on:true,at:Date.now()};
   try{ await store.saveLink(l.id,{name:l.name,pages:l.pages,on:true,at:l.at}); }catch(e){ return alert("Could not create the link ("+(e.code||e.message)+"). Publish the new Firestore rules first."); }
   (LK.links=LK.links||[]).unshift(l); linkSheet(l); renderEditor(); }
 function newLink(){ const picked=new Set(), z=h("div",{className:"sheet"},h("div",{},h("strong",{},"Which pages can this link open?"),
+  h("button",{className:"wide",onclick:()=>{ z.remove(); createLink("all"); }},"✔ All pages (new pages appear automatically)"),h("p",{className:"hint"},"Or pick only some pages. Pages you add later will not appear on those."),
   ...draft.pages.map(p=>h("label",{},h("input",{type:"checkbox",onchange:e=>e.target.checked?picked.add(p.id):picked.delete(p.id)})," "+p.name)),
   h("button",{className:"wide",onclick:()=>{ if(!picked.size) return alert("Pick at least one page."); z.remove(); createLink([...picked]); }},"Next"),h("button",{className:"ghost wide",onclick:()=>z.remove()},"Cancel"))); document.body.append(z); }
+function locSection(){ const L=draft.loc=draft.loc||{on:true,text:"",mins:10};
+  return sec("loc","📍","Location and restart","Ask for location, and count a visit again after they've been away",L.on!==false?"On":"Off",
+    toggle(L,"on","Ask visitors for their location when the card opens"),field(L,"text","Message on the screen (optional)","area"),field(L,"mins","Count a new visit after this many minutes away (0 = off)","number"),
+    h("p",{className:"hint"},"Visitors see a Yes / ✕ screen on every visit until they press Yes. Their phone then asks them to allow location. A visitor who blocks it on the phone is not asked again. Tap Publish to apply.")); }
+let deferredInstall=null; addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredInstall=e; });
+function installBtn(){ if(matchMedia("(display-mode: standalone)").matches) return null;
+  if(!document.querySelector("link[rel=manifest]")){ document.head.append(h("link",{rel:"manifest",href:"manifest.json"})); navigator.serviceWorker&&navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+  return h("button",{className:"ghost wide",onclick:()=>{ if(deferredInstall) deferredInstall.prompt(); else alert("To install Card Studio: open "+location.origin+location.pathname+"?studio=1 in your browser, tap the browser menu, then “Add to Home screen” (on iPhone: Share, then Add to Home Screen)."); }},"📲 Install Card Studio"); }
+function tagSheet(id){ const t=draft.deviceTags=draft.deviceTags||{}, z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) z.remove(); }},h("div",{},h("strong",{},"Label this device"),
+  ...["Customer","Employer","Friend"].map(n=>h("button",{className:"wide",onclick:()=>{ t[id]=n; z.remove(); renderEditor(); }},n)),
+  h("button",{className:"ghost wide",onclick:()=>{ const n=(prompt("Your own label")||"").trim(); if(n){ t[id]=n.slice(0,20); z.remove(); renderEditor(); } }},"Other…"),
+  h("button",{className:"ghost wide",onclick:()=>{ delete t[id]; z.remove(); renderEditor(); }},"Remove label"),h("button",{className:"ghost wide",onclick:()=>z.remove()},"Cancel"))); document.body.append(z); }
 function linksSection(){
-  const kids=[h("p",{className:"hint"},"Make a link that opens only the pages you choose. Name it, see who opened it, block people, or turn it off. Publish first so the pages are online. This hides pages from view but is not a password: anyone with your normal card link still sees everything."),
-    h("button",{className:"wide",onclick:newLink},"+ New link"),h("button",{className:"ghost wide",onclick:loadLinks},LK.busy?"Loading…":LK.links?"↻ Refresh":"Load my links")];
+  const fail=e=>alert("That did not work ("+(e.code||e.message)+"). Publish the new Firestore rules first.");
+  const kids=[h("p",{className:"hint"},"Make a link for each NFC card, or one that opens only some pages. Name it, see who opened it, block people, and turn it off. Publish first so the pages are online. This hides pages from view but is not a password: anyone with your normal card link still sees everything."),
+    h("button",{className:"wide",onclick:()=>createLink("all")},"🏷️ New card link (all pages)"),h("button",{className:"ghost wide",onclick:newLink},"+ New link for some pages"),
+    h("button",{className:"ghost wide",onclick:loadLinks},LK.busy?"Loading…":LK.links?"↻ Refresh":"Load my links")];
   if(LK.err) kids.push(h("p",{className:"hint"},"Could not load ("+LK.err+"). Publish the new Firestore rules, then try again."));
-  const fail=e=>alert("That did not work ("+(e.code||e.message)+").");
-  (LK.links||[]).forEach(l=>{ const vs=LK.visits.filter(v=>v.link===l.id);
-    kids.push(sec("lk"+l.id,l.on?"🟢":"⚪",l.name,l.pages.map(id=>(draft.pages.find(p=>p.id===id)||{}).name||"(deleted page)").join(", "),vs.length+" visits",
+  (LK.links||[]).forEach(l=>{ const vs=LK.visits.filter(v=>v.link===l.id), last=vs.reduce((a,v)=>Math.max(a,v.at||0),0);
+    kids.push(sec("lk"+l.id,l.on?"🟢":"⚪",l.name,(l.pages==="all"?"All pages":l.pages.map(id=>(draft.pages.find(p=>p.id===id)||{}).name||"(deleted page)").join(", "))+(l.note?" · "+l.note:""),vs.length+" visits",
       h("p",{className:"hint"},linkUrl(l.id)),
+      h("small",{},"Last tapped: "+(last?when(last):"not yet")+" · "+new Set(vs.map(v=>v.id)).size+" devices"+(+l.limit>0?" · used "+(l.used||0)+" of "+l.limit:"")+(l.expires?" · ends "+l.expires:"")),
+      field(l,"note","Note (e.g. Employer A, sent Dec 18)"),field(l,"expires","Turns off after this date (optional)","date"),field(l,"limit","Turns off after this many visits (optional, 0 = no limit)","number"),
+      h("button",{className:"wide",onclick:async e=>{ try{ await store.saveLink(l.id,{note:(l.note||"").slice(0,80),expires:l.expires||"",limit:Math.max(0,+l.limit||0)}); e.target.textContent="Saved ✓"; }catch(err){ fail(err); } }},"Save settings"),
       h("div",{className:"tools"},h("button",{onclick:()=>linkSheet(l)},"Share / QR"),
-        h("button",{className:"ghost",onclick:async()=>{ try{ await store.saveLink(l.id,{name:l.name,pages:l.pages,on:!l.on,at:l.at}); l.on=!l.on; renderEditor(); }catch(e){ fail(e); } }},l.on?"Turn off":"Turn on"),
-        h("button",{className:"danger",onclick:async()=>{ if(!confirm("Delete this link? It stops working.")) return; try{ await store.delLink(l.id); LK.links=LK.links.filter(x=>x!==l); renderEditor(); }catch(e){ fail(e); } }},"Delete")),
-      h("small",{},new Set(vs.map(v=>v.id)).size+" devices opened this link"),
+        l.pages!=="all"&&h("button",{className:"ghost",onclick:async()=>{ try{ await store.saveLink(l.id,{pages:"all"}); l.pages="all"; renderEditor(); }catch(e){ fail(e); } }},"Use all pages"),
+        (l.used>0)&&h("button",{className:"ghost",onclick:async()=>{ try{ await store.saveLink(l.id,{used:0}); l.used=0; renderEditor(); }catch(e){ fail(e); } }},"Reset visit count"),
+        h("button",{className:"ghost",onclick:async()=>{ try{ await store.saveLink(l.id,{on:!l.on}); l.on=!l.on; renderEditor(); }catch(e){ fail(e); } }},l.on?"Turn off":"Turn on"),
+        h("button",{className:"danger",onclick:async()=>{ if(!confirm("Delete this link for good? Any card or message that uses it stops working and needs a new link. Use Turn off if you may want it back.")) return; try{ await store.delLink(l.id); LK.links=LK.links.filter(x=>x!==l); renderEditor(); }catch(e){ fail(e); } }},"Delete")),
       ...vs.slice(0,15).map(visitRow))); });
-  return sec("links","🔗","Shared links","Send only some pages, name them, track and turn off",LK.links?LK.links.length:"",...kids); }
+  return sec("links","🔗","Shared links","One link per card, with notes, limits and tracking",LK.links?LK.links.length:"",...kids); }
 /* order list */
 const ORDER=new Map(), priceOf=b=>parseFloat((String(b.price||"").replace(/,/g,"").match(/[\d.]+/)||[])[0]);
 const inquireHref=()=>{ const v=((editing||previewing?draft?.inquire:pub?.inquire)||"").trim(); if(!v) return ""; const phone=/^[+\d\s()-]{7,}$/.test(v);
@@ -1086,9 +1115,9 @@ function usageSection(){
 let VR={range:"week",view:"time",page:"",data:null,busy:false,err:""};
 async function loadVisits(){ VR.busy=true; VR.err=""; renderEditor(); try{ const g=await store.loadGate(true); VR.data=g.visits; guard=g; }catch(e){ VR.err=e.code||e.message; } VR.busy=false; renderEditor(); }
 function visitRow(x){
-  const names=draft.deviceNames=draft.deviceNames||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
-  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))),
-    h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
+  const names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
+  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))),
+    h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
 function visitorsSection(){
@@ -1195,6 +1224,7 @@ function renderEditor(){
     visitorsSection(),
     ...[].concat(guardSection()),
     linksSection(),
+    locSection(),
     bannerSection(),
     sec("profile","👤","Profile","Picture, name, about me","All pages", profilePhoto(d), toggle(d.vis,"photo","Show picture"),
       field(d,"name","Name"), toggle(d.vis,"name","Show name"), field(d,"title","Title / school / job"), toggle(d.vis,"title","Show title"),
@@ -1205,7 +1235,7 @@ function renderEditor(){
     ...(p?pageSections(p):[]),
     p&&sec("music","🎵","Page song","This page only",p.music?"On":"Off", ...musicFields(p), field(p,"songName","Song name (leave empty to use the link's title)"), picture(p,"songArt","Cover photo (optional)",600,.85), field(p,"songColor","Player color","color"), toggle(p,"songBlur","Blurry see-through player",true), h("button",{className:"ghost",onclick:()=>{ p.songColor=""; p.songBlur=false; renderEditor(); }},"Reset player look")),
     p&&sec("page","⚙️","Page settings","Name, about me, background, order, delete","", field(p,"name","Page name"), field(p,"headline","Title line for this page (empty = your main one)"), field(p,"bio","About me for this page (empty = your main one)","area"), toggle(p,"short","Short view: only links, contacts, products and files (good for your bio link)"), toggle(p,"show","Show this page when card is tapped",true),
-      toggle(p,"ownTheme","Different background for this page",true), toggle(p,"pro","Professional layout (cleaner, for business)",true), toggle(p,"timeline","Show school and work as a timeline (by year)"), h("button",{className:"ghost",onclick:()=>createLink([p.id])},"🔗 Share only this page…"),
+      toggle(p,"ownTheme","Different background for this page",true), toggle(p,"pro","Professional layout (cleaner, for business)",true), toggle(p,"timeline","Show school and work as a timeline (by year)"), h("button",{className:"ghost",onclick:()=>createLink([p.id])},"🔗 Share only this page…"), h("button",{className:"ghost",onclick:()=>{ const c=JSON.parse(JSON.stringify(p)); c.id=uid(); c.name=p.name+" copy"; d.pages.splice(tab+1,0,c); tab=tab+1; renderEditor(); }},"⧉ Duplicate this page"),
       h("button",{className:"ghost",onclick:()=>{ p.ownTheme=true; p.pro=true; p.theme=proTheme(); renderEditor(); }},"Use professional look on this page"),
       draft.pages.length>1&&h("button",{className:"ghost",onclick:()=>{ const i=draft.pages.findIndex((x,k)=>k!==tab&&confirm("Copy EVERYTHING from the "+x.name+" page into "+p.name+"?")); if(i>=0){ p.blocks.push(...draft.pages[i].blocks.map(b=>JSON.parse(JSON.stringify(b)))); renderEditor(); } }},"Copy everything from another page…"), ...(p.ownTheme?themeFields(p.theme):[]),
       h("div",{className:"tools"},
@@ -1248,10 +1278,41 @@ async function save(e){
 /* lock, blocked devices and visit log */
 const myDevice=(()=>{ try{ let v=localStorage.getItem("card-device"); if(!v){ v=uid(); localStorage.setItem("card-device",v); } return v; }catch{ return uid(); } })();
 let gate=null, unsub=null, cityAsk=null, linkPub=null, linkSrc=null;
-const LID=new URLSearchParams(location.search).get("l"); let LINK=null, linkBad=false, linkWait=!!LID;
-const visible=()=>{ if(!LINK) return pub; if(linkSrc!==pub){ linkSrc=pub; linkPub={...pub,pages:pub.pages.filter(p=>LINK.pages.includes(p.id))}; } return linkPub; };
-if(LID) store.getLink(LID).then(l=>{ if(l&&l.on) LINK={...l,id:LID}; else linkBad=true; }).catch(()=>{ linkBad=true; }).finally(()=>{ linkWait=false; show(); });
+const LID=new URLSearchParams(location.search).get("l"), STUDIO=new URLSearchParams(location.search).get("studio")==="1"; let LINK=null, linkBad=false, linkWait=!!LID;
+function checkLink(bump){ if(!LID) return Promise.resolve(); return store.getLink(LID).then(l=>{
+  const today=new Date().toLocaleDateString("en-CA");
+  if(l&&l.on&&!(l.expires&&today>l.expires)&&!(+l.limit>0&&(l.used||0)>=+l.limit)){ LINK={...l,id:LID}; linkBad=false; if(bump&&!STUDIO) store.bumpLink(LID).catch(()=>{}); } else { LINK=null; linkBad=true; }
+}).catch(()=>{ LINK=null; linkBad=true; }); }
+const visible=()=>{ if(!LINK) return pub; if(linkSrc!==pub){ linkSrc=pub; linkPub={...pub,pages:LINK.pages==="all"?pub.pages:pub.pages.filter(p=>LINK.pages.includes(p.id))}; } return linkPub; };
+if(LID) checkLink(true).finally(()=>{ linkWait=false; show(); });
 const viewed=new Set();
+let geoWait=Promise.resolve(), geoAsked=false, hiddenAt=0;
+const geoOK=()=>{ try{ return localStorage.getItem("geo-yes")==="1"; }catch{ return false; } };
+async function nameOf(c){ const acc=Math.round(c.accuracy||0); let place="";
+  try{ const j=await Promise.race([fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+c.latitude+"&longitude="+c.longitude+"&localityLanguage=en").then(r=>r.json()),new Promise((_,no)=>setTimeout(no,4000))]);
+    place=[j.locality||j.city,j.principalSubdivision,j.countryCode].filter(Boolean).join(", "); }catch{}
+  return ((place||c.latitude.toFixed(4)+","+c.longitude.toFixed(4))+" · GPS ±"+acc+" m").slice(0,80); }
+function placeNow(){ return new Promise(ok=>{ const fall=()=>approxCity().then(ok);
+  if(!geoOK()||!navigator.geolocation) return fall();
+  navigator.geolocation.getCurrentPosition(async p=>ok(await nameOf(p.coords)),fall,{enableHighAccuracy:true,timeout:9000,maximumAge:60000}); }); }
+function askGeo(d){
+  const L=d.loc||{}; if(L.on===false||geoAsked||!navigator.geolocation) return; geoAsked=true;
+  geoWait=(async()=>{
+    if(geoOK()) return;
+    try{ if(localStorage.getItem("geo-no")==="1") return; }catch{}
+    try{ const st=await navigator.permissions.query({name:"geolocation"}); if(st.state==="denied") return; if(st.state==="granted"){ try{ localStorage.setItem("geo-yes","1"); }catch{} return; } }catch{}
+    await new Promise(done=>{ const close=()=>{ z.remove(); done(); };
+      const z=h("div",{className:"geo"},h("button",{className:"geo-x","aria-label":"Close",onclick:close},"✕"),
+        h("div",{},h("div",{className:"geo-pin"},"📍"),h("h1",{},"Where are you visiting from?"),h("p",{},L.text||"Allow your location so the owner knows roughly where you are. Only the owner can see it."),
+          h("button",{className:"wide",onclick:()=>{ navigator.geolocation.getCurrentPosition(()=>{ try{ localStorage.setItem("geo-yes","1"); }catch{} close(); },e=>{ if(e&&e.code===1){ try{ localStorage.setItem("geo-no","1"); }catch{} } close(); },{enableHighAccuracy:true,timeout:15000}); }},"Yes, allow"),
+          h("p",{className:"hint"},"Your phone will ask you to confirm."))); document.body.append(z); });
+  })(); }
+function restartVisit(){ viewed.clear(); geoAsked=false; (LID?checkLink(true):Promise.resolve()).then(()=>show()); }
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){ hiddenAt=Date.now(); return; }
+  const L=(pub&&pub.loc)||{}, mins=(L.mins===undefined||L.mins==="")?10:+L.mins;
+  if(!hiddenAt||!(mins>0)||editing||previewing||loggedIn) return;
+  if(Date.now()-hiddenAt>=mins*60000) restartVisit(); });
 function approxCity(){
   const T=ms=>new Promise((_,no)=>setTimeout(no,ms)), ask=(u,f)=>Promise.race([fetch(u).then(r=>r.json()).then(f),T(4500)]).catch(()=>null);
   return cityAsk=cityAsk||Promise.all([
@@ -1267,7 +1328,7 @@ function approxCity(){
 }
 async function logView(name){
   const page=String(name||"Card").slice(0,40); if(viewed.has(page)) return; viewed.add(page);
-  const city=await approxCity(); store.logVisit({id:myDevice,device:deviceName(),page,city}).catch(()=>{}); if(LINK) store.logLinkVisit({id:myDevice,link:LINK.id,device:deviceName(),page,city}).catch(()=>{});
+  await geoWait; const city=await placeNow(); store.logVisit({id:myDevice,device:deviceName(),page,city}).catch(()=>{}); if(LINK) store.logLinkVisit({id:myDevice,link:LINK.id,device:deviceName(),page,city}).catch(()=>{});
 }
 function deviceName(){
   const u=navigator.userAgent, pick=list=>(list.find(x=>x[0].test(u))||[,"Other"])[1];
@@ -1276,6 +1337,7 @@ function deviceName(){
 }
 function show(){
   if(editing||previewing) return;
+  if(STUDIO&&!loggedIn) return;
   if(!gate) return;
   if(gate.locked||gate.blocked){
     setMusic(""); shown=null; theme(baseTheme());
@@ -1298,7 +1360,7 @@ store.watchGate(myDevice,(locked,blocked)=>{
   else if(!unsub) listen();
   show();
 });
-store.onAuth(u=>{ loggedIn=u; show(); });
+store.onAuth(u=>{ loggedIn=u; if(STUDIO&&!u) showLogin(); else show(); });
 </script>
 </body>
 </html>
