@@ -108,6 +108,10 @@ img.ld{background:rgba(128,128,128,.25);min-height:80px;min-width:60px;animation
 .geo{position:fixed;inset:0;z-index:30;background:#0b1220;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
 .geo>div{max-width:360px}.geo-pin{font-size:56px}.geo h1{color:#fff}
 .geo-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;background:rgba(255,255,255,.15);color:#fff}
+.rough{position:fixed;left:10px;right:10px;bottom:12px;z-index:25;background:#d9b26f;color:#0b1220;border-radius:14px;padding:12px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.rough>div{flex:1;font-size:14px}.rough button{background:#0b1220;color:#fff}.rough .rough-x{background:transparent;color:#0b1220;padding:4px 8px}
+.rough-mini{position:fixed;left:12px;bottom:14px;z-index:24;background:#d9b26f;color:#0b1220;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.steps{text-align:left;padding-left:22px}.steps li{margin:10px 0;font-size:16px}
 </style>
 </head>
 <body>
@@ -623,7 +627,7 @@ function showCard(d){
   if(d!==shown){ shown=d; const i=pages.findIndex(p=>slug(p.name)===decodeURIComponent(location.hash.slice(1))); current=i<0?0:i; }
   const page=pages[current];
   curCS=page?.cs||{}; curTL=!!page?.timeline; theme(page?.ownTheme?page.theme:d.theme); document.body.classList.toggle("pro",!!page?.pro);
-  if(!loggedIn && !previewing && (d===pub||d===linkPub)){ askGeo(d); logView(page?.name); }
+  if(!loggedIn && !previewing && (d===pub||d===linkPub)){ askGeo(d); logView(page?.name); if(roughNow) roughNote(); }
   const music=page?.music||"";
   const song=()=>setMusic(music,page?.songName||"",page?.songArt||"");
   const initials=(d.name||"").trim().split(/\s+/).map(w=>w.charAt(0)).slice(0,2).join("").toUpperCase();
@@ -639,7 +643,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ", h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 22"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 27"))
   ].filter(Boolean));
 }
 
@@ -1116,8 +1120,9 @@ let VR={range:"week",view:"time",page:"",data:null,busy:false,err:""};
 async function loadVisits(){ VR.busy=true; VR.err=""; renderEditor(); try{ const g=await store.loadGate(true); VR.data=g.visits; guard=g; }catch(e){ VR.err=e.code||e.message; } VR.busy=false; renderEditor(); }
 function visitRow(x){
   const names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
-  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,x.city&&"near "+x.city].filter(Boolean).join(" · "))),
-    h("div",{className:"tools"},h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
+  const gps=String(x.city||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/), place=String(x.city||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"");
+  return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,place&&(gps?(/^GPS location/.test(place)?"":"GPS: "):"near ")+place].filter(Boolean).join(" · "))),
+    h("div",{className:"tools"},gps&&h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
 }
 function visitorsSection(){
@@ -1291,10 +1296,38 @@ const geoOK=()=>{ try{ return localStorage.getItem("geo-yes")==="1"; }catch{ ret
 async function nameOf(c){ const acc=Math.round(c.accuracy||0); let place="";
   try{ const j=await Promise.race([fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+c.latitude+"&longitude="+c.longitude+"&localityLanguage=en").then(r=>r.json()),new Promise((_,no)=>setTimeout(no,4000))]);
     place=[j.locality||j.city,j.principalSubdivision,j.countryCode].filter(Boolean).join(", "); }catch{}
-  return ((place||c.latitude.toFixed(4)+","+c.longitude.toFixed(4))+" · GPS ±"+acc+" m").slice(0,80); }
-function placeNow(){ return new Promise(ok=>{ const fall=()=>approxCity().then(ok);
-  if(!geoOK()||!navigator.geolocation) return fall();
-  navigator.geolocation.getCurrentPosition(async p=>ok(await nameOf(p.coords)),fall,{enableHighAccuracy:true,timeout:9000,maximumAge:60000}); }); }
+  const tail=" · ±"+acc+"m @"+c.latitude.toFixed(5)+","+c.longitude.toFixed(5);
+  return ((place||"GPS location").slice(0,80-tail.length)+tail).slice(0,80); }
+let roughNow=false;
+function roughClear(){ document.querySelectorAll(".rough,.rough-mini").forEach(e=>e.remove()); }
+function bestFix(ms=6000){ return new Promise(ok=>{ if(!navigator.geolocation) return ok(null);
+  /* listen up to 6 seconds, keep the most accurate reading, stop early at 5 m or better */
+  let best=null, done=false, id=null, t=null;
+  const finish=()=>{ if(done) return; done=true; clearTimeout(t); if(id!==null) navigator.geolocation.clearWatch(id); ok(best); };
+  t=setTimeout(finish,ms);
+  id=navigator.geolocation.watchPosition(p=>{ if(!best||p.coords.accuracy<best.accuracy) best=p.coords; if(best.accuracy<=5) finish(); },()=>finish(),{enableHighAccuracy:true,maximumAge:0,timeout:9000}); }); }
+async function placeNow(){
+  if(!geoOK()||!navigator.geolocation) return approxCity();
+  const b=await bestFix(); if(!b) return approxCity();
+  roughNow=b.accuracy>200; if(roughNow) roughNote();
+  return nameOf(b); }
+function roughNote(){ document.querySelector(".rough-mini")?.remove(); if(document.querySelector(".rough")) return;
+  const z=h("div",{className:"rough"},h("div",{},h("strong",{},"📍 Your phone shared only an approximate location."),h("div",{},"Tap Fix to share your exact spot.")),
+    h("button",{onclick:guideSheet},"Fix"),h("button",{className:"rough-x","aria-label":"Close",onclick:()=>{ z.remove(); roughMini(); }},"✕")); document.body.append(z); }
+function roughMini(){ if(!roughNow||document.querySelector(".rough-mini")) return; document.body.append(h("button",{className:"rough-mini",onclick:guideSheet},"📍 Exact location")); }
+function guideSheet(){
+  const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua), samsung=/SamsungBrowser/.test(ua), android=/Android/.test(ua);
+  const steps=ios?["Open the Settings app","Tap Privacy & Security, then Location Services","Scroll to Safari Websites and tap it","Turn on Precise Location"]
+    :android?["Open your phone’s Settings, then Apps","Tap "+(samsung?"Samsung Internet":"your browser (Chrome)"),"Tap Permissions, then Location","Turn on Use precise location"]
+    :["Open your browser’s site settings (the icon next to the address bar)","Open Permissions, then Location","Choose Allow and turn on precise location"];
+  const msg=h("p",{className:"hint"},"Steps can look a little different on your phone."), z=h("div",{className:"sheet",onclick:e=>{ if(e.target===z) z.remove(); }},h("div",{className:"center"},
+    h("div",{className:"geo-pin"},"🎯"),h("strong",{},"Share your exact location"),h("ol",{className:"steps"},...steps.map(t=>h("li",{},t))),
+    h("button",{className:"wide",onclick:async e=>{ e.target.disabled=true; msg.textContent="Checking…"; const b=await bestFix(); e.target.disabled=false;
+      if(b&&b.accuracy<=200){ msg.textContent="✓ Exact location is on. Thank you!"; roughNow=false; roughClear();
+        try{ const city=await nameOf(b), page=[...viewed].pop()||""; store.logVisit({id:myDevice,device:deviceName(),page,city}).catch(()=>{}); if(LINK) store.logLinkVisit({id:myDevice,link:LINK.id,device:deviceName(),page,city}).catch(()=>{}); }catch{}
+        setTimeout(()=>z.remove(),1500);
+      } else msg.textContent="Still approximate. Make sure Use precise location is turned on, then tap here again."; }},"I changed it, check again"),
+    msg,h("button",{className:"ghost wide",onclick:()=>z.remove()},"Close"))); document.body.append(z); }
 function askGeo(d){
   const L=d.loc||{}; if(L.on===false||geoAsked||!navigator.geolocation) return; geoAsked=true;
   geoWait=(async()=>{
@@ -1305,9 +1338,9 @@ function askGeo(d){
       const z=h("div",{className:"geo"},h("button",{className:"geo-x","aria-label":"Close",onclick:close},"✕"),
         h("div",{},h("div",{className:"geo-pin"},"📍"),h("h1",{},"Where are you visiting from?"),h("p",{},L.text||"Allow your location so the owner knows roughly where you are. Only the owner can see it."),
           h("button",{className:"wide",onclick:()=>{ navigator.geolocation.getCurrentPosition(()=>{ try{ localStorage.setItem("geo-yes","1"); }catch{} close(); },e=>{ if(e&&e.code===1){ try{ localStorage.setItem("geo-no","1"); }catch{} } close(); },{enableHighAccuracy:true,timeout:15000}); }},"Yes, allow"),
-          h("p",{className:"hint"},"Your phone will ask you to confirm."))); document.body.append(z); });
+          h("p",{className:"hint"},"Your phone will then ask. Please choose ",h("strong",{},"Precise"),", then Allow."))); document.body.append(z); });
   })(); }
-function restartVisit(){ viewed.clear(); geoAsked=false; (LID?checkLink(true):Promise.resolve()).then(()=>show()); }
+function restartVisit(){ viewed.clear(); geoAsked=false; roughNow=false; roughClear(); (LID?checkLink(true):Promise.resolve()).then(()=>show()); }
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){ hiddenAt=Date.now(); return; }
   const L=(pub&&pub.loc)||{}, mins=(L.mins===undefined||L.mins==="")?10:+L.mins;
