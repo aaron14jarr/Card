@@ -682,7 +682,7 @@ function showCard(d){
     (el=>{ if(el){ const c=page?.songColor||""; el.style.background=page?.songBlur?(c?c+"99":"rgba(255,255,255,.1)"):c; el.style.backdropFilter=el.style.webkitBackdropFilter=page?.songBlur?"blur(12px)":""; } return el; })(song()),
     ...(page?arranged(page.short?ordered(page).filter(b=>["link","contact","showcase","file"].includes(b.type)):ordered(page)):[]),
     h("footer",{}, h("button",{className:"save",onclick:shareCard},"↗ Share"), " ",  h("button",{onclick:()=>previewing?openEditor(true):loggedIn?openEditor():showLogin()},
-        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 38"))
+        previewing?"← Back to editing":loggedIn?"Edit my card":"Log in as creator"), h("p",{className:"hint"},(d.rev?"Updated "+new Date(d.rev).toLocaleDateString([],{dateStyle:"medium"})+" · ":"")+"Visits and approximate city are logged · Version 39"))
   ].filter(Boolean));
 }
 
@@ -1163,23 +1163,26 @@ function copyBtn(label,getText){
     try{ await navigator.clipboard.writeText(t); }catch{ const a=document.createElement("textarea"); a.value=t; document.body.append(a); a.select(); try{ document.execCommand("copy"); }catch{} a.remove(); }
     b.textContent="Copied ✓"; setTimeout(()=>b.textContent=label,1500); }},label);
 }
-function addrLine(la,lo){
-  const key="addr:"+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
+function addrLine(la,lo,acc){
+  const good=acc!=null&&acc!==""&&+acc<=25, note=(acc?" (±"+acc+" m)":"")+(good?"":" · approximate");
+  const key="addr2:"+(good?"x:":"r:")+(+la).toFixed(5)+","+(+lo).toFixed(5), el=h("small",{className:"addr"});
   let c=null; try{ c=localStorage.getItem(key); }catch{}
-  if(c){ el.textContent="🏠 "+c; el._t=c; return el; }
+  if(c){ el.textContent="🏠 "+c+note; el._t=c; return el; }
   el.textContent="🏠 Looking up address…";
   addrQ=addrQ.then(()=>new Promise(ok=>setTimeout(ok,1100))).then(async()=>{
     try{
-      const r=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo);
+      const r=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom="+(good?18:16)+"&addressdetails=1&accept-language=en&lat="+la+"&lon="+lo);
       const j=await r.json(), a=j.address||{};
-      const street=[a.house_number,a.road||a.pedestrian||a.footway].filter(Boolean).join(" ");
-      const brgy=a.suburb||a.neighbourhood||a.quarter||a.village||a.hamlet||"";
-      const city=a.city||a.town||a.municipality||a.county||"";
-      const parts=[street,brgy,a.city_district&&a.city_district!==brgy?a.city_district:"",city,a.state_district&&a.state_district!==city?a.state_district:"",a.state,a.postcode].filter(Boolean);
-      const t=(parts.length?parts.join(", "):(j.display_name||"")).slice(0,200);
+      const road=a.road||a.pedestrian||a.footway||"", city=a.city||a.town||a.municipality||a.county||"";
+      // Subdivisions/villages are often tagged as neighbourhood, so they are never shown as the barangay.
+      const brgy=a.suburb||a.quarter||"";
+      const parts=good
+        ?[[a.house_number,road].filter(Boolean).join(" "),brgy&&brgy!==city?brgy:"",city,a.state,a.postcode]
+        :[road,city,a.postcode];
+      let t=parts.filter(Boolean).join(", ").slice(0,200);
       if(!t) throw 0;
       try{ localStorage.setItem(key,t); }catch{}
-      el.textContent="🏠 "+t; el._t=t;
+      el.textContent="🏠 "+t+note; el._t=t;
     }catch{ el.textContent="🏠 Address not available right now. Open in Maps shows the exact spot."; }
   });
   return el;
@@ -1187,7 +1190,7 @@ function addrLine(la,lo){
 function visitRow(x){
   const names=draft.deviceNames=draft.deviceNames||{}, tags=draft.deviceTags=draft.deviceTags||{}, off=!!(guard&&guard.blocked&&guard.blocked.some(b=>b.id===x.id));
   const gps=String(x.city||"").match(/@(-?\d+\.\d+),(-?\d+\.\d+)$/), place=String(x.city||"").replace(/\s*@-?\d+\.\d+,-?\d+\.\d+$/,"");
-  const adEl=gps?addrLine(gps[1],gps[2]):null;
+  const accM=(String(x.city||"").match(/±(\d+)\s*m/)||[])[1], adEl=gps?addrLine(gps[1],gps[2],accM):null;
   return h("div",{className:"copy"},h("div",{},h("p",{},(off?"⛔ ":"")+(tags[x.id]?"["+tags[x.id]+"] ":"")+(names[x.id]?names[x.id]+" · ":"")+x.device+(x.id===myDevice?" (this phone)":"")),h("small",{},[when(x.at),x.page,place&&(gps?(/^GPS location/.test(place)?"":"GPS: "):"near ")+place].filter(Boolean).join(" · ")),adEl),
     h("div",{className:"tools"},...(gps?[copyBtn("Copy address",()=>adEl._t),copyBtn("Copy coordinates",()=>gps[1]+", "+gps[2])]:[]),(gps?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+gps[1]+","+gps[2],target:"_blank",rel:"noopener"},"📍 Open in Maps"):(x.mapq?h("a",{className:"btn",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.mapq),target:"_blank",rel:"noopener"},"📍 Map (approximate)"):null)),h("button",{className:"ghost",onclick:()=>tagSheet(x.id)},"Label"),h("button",{className:"ghost",onclick:()=>{ const n=prompt("Name for this device (e.g. Maria's phone)",names[x.id]||""); if(n!==null){ names[x.id]=n.trim(); renderEditor(); } }},"Name"),
     x.id!==myDevice&&h("button",{className:off?"ghost":"danger",onclick:async e=>{ e.target.disabled=true; try{ await store.setBlock(x.id,x.device,!off); await loadVisits(); }catch(err){ e.target.disabled=false; alert("That did not work ("+(err.code||err.message)+"). Check that the Firestore rules are published."); } }},off?"Unblock":"Block")));
